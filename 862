@@ -1,0 +1,3090 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>דשבורד זמן אמת — קו 862 | תחנה 20801</title>
+
+  <!-- Fonts: Heebo + Inter for crisp RTL Hebrew & tabular numbers -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Heebo', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet 1.9.4 CSS (unpkg primary + cdnjs fallback) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';"
+  />
+
+  <!-- Targeted CSS strictly for Leaflet markers, dark tile filter & RTL popups -->
+  <style>
+    body {
+      background-color: #0b1120;
+      font-family: 'Heebo', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ltr-isolate {
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    #map {
+      direction: ltr;
+      z-index: 1;
+    }
+
+    /* Dark map CSS filter applied ONLY to OpenStreetMap tile pane */
+    #map.map-dark-tiles .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+    }
+
+    .leaflet-div-icon.clean-div-icon {
+      background: transparent !important;
+      border: none !important;
+    }
+
+    .leaflet-marker-icon.smooth-bus-marker {
+      transition: transform 0.6s linear;
+    }
+
+    .leaflet-zoom-anim .leaflet-marker-icon.smooth-bus-marker {
+      transition: none !important;
+    }
+
+    /* Identical clean blue numbered circle marker for ALL stops (including target stop) */
+    .gtfs-stop-pin {
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      background: #0284c7;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 10px rgba(2, 6, 23, 0.55);
+      cursor: pointer;
+    }
+
+    /* Real SIRI Live Bus Marker */
+    .siri-bus-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform: translate(-50%, -50%);
+      direction: rtl;
+    }
+
+    .siri-bus-radar {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 46px;
+      height: 46px;
+      margin-top: -23px;
+      margin-left: -23px;
+      border-radius: 9999px;
+      border: 2px solid var(--bus-color, #14b8a6);
+      animation: busRadar 2s ease-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes busRadar {
+      0% { transform: scale(0.55); opacity: 0.9; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+
+    .siri-bus-pill {
+      position: relative;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 9999px;
+      background: #0b1120;
+      border: 2px solid var(--bus-color, #14b8a6);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 12px;
+      white-space: nowrap;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+    }
+
+    .siri-bus-arrow {
+      position: relative;
+      z-index: 1;
+      width: 16px;
+      height: 16px;
+      margin-top: -3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.75));
+    }
+
+    /* RTL Leaflet Popups */
+    .leaflet-popup-content-wrapper {
+      background: rgba(17, 24, 39, 0.98) !important;
+      color: #f8fafc !important;
+      border: 1px solid #334155 !important;
+      border-radius: 14px !important;
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.7) !important;
+      padding: 0 !important;
+    }
+
+    .leaflet-popup-tip {
+      background: rgba(17, 24, 39, 0.98) !important;
+      border: 1px solid #334155 !important;
+    }
+
+    .leaflet-popup-content {
+      margin: 12px 14px !important;
+      direction: rtl !important;
+      text-align: right !important;
+      font-family: 'Heebo', 'Inter', sans-serif !important;
+      min-width: 225px;
+      line-height: 1.45;
+    }
+
+    .leaflet-popup-close-button {
+      color: #94a3b8 !important;
+      top: 8px !important;
+      left: 8px !important;
+      right: auto !important;
+      font-size: 18px !important;
+    }
+
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .details-chevron {
+      transform: rotate(180deg);
+    }
+  </style>
+</head>
+
+<body class="bg-[#0b1120] text-slate-100 min-h-screen overflow-x-hidden antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- Mobile-First Main Container -->
+  <div class="w-full max-w-5xl mx-auto px-2.5 sm:px-5 py-2.5 sm:py-4 flex flex-col gap-3">
+
+    <!-- ==================== 1. COMPACT HEADER ==================== -->
+    <header class="bg-[#111827] border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <!-- Line Number Badge -->
+          <div class="shrink-0 min-w-[60px] sm:min-w-[68px] px-2.5 py-1.5 rounded-xl bg-gradient-to-br from-sky-400 via-sky-500 to-blue-600 border border-sky-300/40 shadow-lg shadow-sky-500/20 flex flex-col items-center justify-center">
+            <span class="text-[10px] font-bold text-sky-950/90 leading-none">קו</span>
+            <span id="headerLineNum" class="text-2xl sm:text-3xl font-black text-white leading-tight tabular-nums">862</span>
+          </div>
+
+          <!-- Dynamic GTFS Title & Agency (No hardcoded route/agency/stop names) -->
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <h1 id="headerRouteName" class="text-sm sm:text-base font-extrabold text-white leading-snug truncate max-w-full">
+                טוען...
+              </h1>
+              <span id="headerAgencyBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#1e293b] border border-slate-700 text-sky-300"></span>
+            </div>
+            <div id="headerMetaLine" class="mt-0.5 text-[11px] text-slate-400 truncate tabular-nums">
+              Open Bus Stride API • תחנת יעד 20801
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Digital Clock & Real Connection Status Pill -->
+        <div class="shrink-0 flex flex-col items-end gap-1">
+          <div id="liveClock" class="text-base sm:text-xl font-black text-white tabular-nums ltr-isolate leading-none">--:--:--</div>
+          <div id="statusPill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-sky-500/15 border-sky-400/40 text-sky-300">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-current animate-pulse"></span>
+            <span id="statusText">טוען...</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== 2. MAP CARD (TOP OF PAGE) ==================== -->
+    <section class="bg-[#111827] border border-slate-800 rounded-2xl p-2.5 sm:p-3.5 shadow-xl flex flex-col gap-2.5" aria-label="מפת מסלול ומיקום חי">
+      <!-- Top Row Metadata -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs sm:text-sm font-extrabold text-white">מפת מסלול ומיקום חי</span>
+          <span id="geometryModeBadge" class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-sky-500/15 border border-sky-500/40 text-sky-300">
+            תוואי GTFS טהור
+          </span>
+        </div>
+        <span id="mapTilesBadge" class="text-[11px] text-slate-400 font-semibold">OpenStreetMap</span>
+      </div>
+
+      <!-- Map Canvas (380px mobile / 460px desktop / 78vh expanded) -->
+      <div id="mapWrapper" class="relative w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-slate-700/80 bg-[#0b1120] transition-all duration-300">
+        <div id="map" class="w-full h-full"></div>
+
+        <!-- Live Step-by-Step Progress Loading Overlay (Never Freezes; Cancel/Retry Built-in) -->
+        <div id="mapOverlay" class="absolute inset-0 z-[500] bg-[#0b1120]/85 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 text-center">
+          <div class="w-full max-w-sm bg-[#111827]/95 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-col items-center gap-2.5">
+            <div id="mapOverlaySpinner" class="w-9 h-9 rounded-full border-4 border-sky-400/25 border-t-sky-400 animate-spin"></div>
+            <p id="mapOverlayTitle" class="text-sm font-extrabold text-white leading-snug">
+              שלב 1/4: מושך מסלולי קו (/gtfs_routes/list)...
+            </p>
+            <p id="mapOverlaySub" class="text-xs text-slate-300 leading-relaxed">
+              ממתין לתשובה מ-Open Bus Stride API
+            </p>
+            <div id="mapOverlayTimer" class="px-2.5 py-0.5 rounded-full bg-[#0b1120] border border-slate-700 text-[11px] font-mono font-bold text-sky-300 tabular-nums">
+              0.0 שנ׳
+            </div>
+            <div class="flex items-center justify-center gap-2 pt-1 w-full">
+              <button id="overlayCancelBtn" type="button" class="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-slate-600 text-xs font-bold text-slate-100 transition">
+                בטל
+              </button>
+              <button id="overlayRetryBtn" type="button" class="flex-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 text-xs font-extrabold transition">
+                נסה שוב
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Minimal Top-Left Floating HUD Badge (Opposite Top-Right Leaflet Zoom) -->
+        <div id="mapHud" class="hidden absolute top-2.5 left-2.5 z-[450] bg-[#0b1120]/90 backdrop-blur border border-slate-700/90 rounded-xl px-2.5 py-1.5 shadow-lg pointer-events-none max-w-[calc(100%-64px)]">
+          <div class="flex items-center gap-1.5 text-xs font-extrabold text-white">
+            <span id="hudDot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+            <span id="hudSummary" class="tabular-nums">0 תחנות GTFS • 0 אוטובוסים חיים</span>
+          </div>
+          <div id="hudSub" class="text-[10px] text-slate-300 mt-0.5 tabular-nums">עדכון GPS: --:--:--</div>
+        </div>
+      </div>
+
+      <!-- Map Controls Bar Directly Under Map -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+        <button id="centerTargetBtn" type="button" class="min-h-[42px] px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 active:scale-[0.98] border border-sky-400/50 text-xs font-extrabold text-sky-200 transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+          מרכז על 20801
+        </button>
+        <button id="fitRouteBtn" type="button" class="min-h-[42px] px-3 py-1.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-xs font-bold text-slate-100 transition disabled:opacity-40" disabled>
+          התאם לכל המסלול
+        </button>
+        <button id="osrmToggleBtn" type="button" aria-pressed="false" class="col-span-2 sm:col-span-1 min-h-[42px] px-3 py-1.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-xs font-bold text-slate-200 transition">
+          הצמד לכביש (OSRM): כבוי
+        </button>
+        <button id="themeToggleBtn" type="button" class="min-h-[42px] px-3 py-1.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-xs font-bold text-slate-200 transition">
+          מפה כהה
+        </button>
+        <button id="expandMapBtn" type="button" aria-pressed="false" class="min-h-[42px] px-3 py-1.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-xs font-bold text-slate-200 transition">
+          הרחב מפה
+        </button>
+        <button id="quickRefreshBtn" type="button" class="col-span-2 sm:col-span-1 min-h-[42px] px-3 py-1.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 active:scale-[0.98] border border-teal-400/45 text-xs font-extrabold text-teal-200 flex items-center justify-center gap-1.5 transition">
+          <svg id="quickRefreshIcon" class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>רענן GPS</span>
+        </button>
+      </div>
+
+      <!-- Real 24h Historical SIRI Notice Banner -->
+      <div id="historyModeBanner" class="hidden flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/45 text-amber-200 text-xs font-bold">
+        <span>מוצגים נתוני SIRI אמיתיים מ-24 השעות האחרונות (Open Bus Stride).</span>
+        <button id="backToLiveWindowBtn" type="button" class="min-h-[36px] px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs">
+          חזור לזמן אמת
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 3. GTFS ERROR PANEL (ONLY ON REAL GTFS ERRORS) ==================== -->
+    <section id="gtfsErrorBanner" class="hidden bg-red-950/60 border border-red-500/50 rounded-2xl p-3.5 shadow-lg" role="alert">
+      <div class="flex items-start gap-3">
+        <div class="shrink-0 w-9 h-9 rounded-xl bg-red-500/20 border border-red-400/40 text-red-300 flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h2 id="gtfsErrorTitle" class="text-sm font-extrabold text-red-200">שגיאת GTFS</h2>
+          <p id="gtfsErrorMessage" class="mt-1 text-xs text-red-100/90 leading-relaxed"></p>
+          <div id="gtfsErrorUrlBox" class="mt-2 p-2 rounded-xl bg-[#0b1120] border border-red-500/30 text-[11px] font-mono text-red-300 break-all ltr-isolate"></div>
+          <div id="gtfsErrorBodyBox" class="hidden mt-1.5 p-2 rounded-xl bg-[#0b1120] border border-red-500/25 text-[11px] font-mono text-amber-200/95 break-all whitespace-pre-wrap ltr-isolate max-h-36 overflow-y-auto"></div>
+          <div class="mt-2.5 flex flex-wrap gap-2">
+            <button id="gtfsErrorRetryBtn" type="button" class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-red-500/25 hover:bg-red-500/35 border border-red-400/50 text-red-100 text-xs font-bold">
+              נסה שוב
+            </button>
+            <button id="gtfsErrorLogBtn" type="button" class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">
+              פתח לוג בקשות API
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. LIVE SIRI VEHICLES CARD ==================== -->
+    <section class="bg-[#111827] border border-slate-800 rounded-2xl p-3.5 shadow-lg flex flex-col gap-3" aria-label="אוטובוסים פעילים בזמן אמת">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm sm:text-base font-extrabold text-white">אוטובוסים פעילים בזמן אמת (SIRI)</h2>
+          <span id="liveBusesCount" class="px-2 py-0.5 rounded-full text-xs font-extrabold bg-[#1e293b] border border-slate-700 text-teal-300 tabular-nums">0</span>
+        </div>
+        <span id="siriLastUpdate" class="text-[11px] text-slate-400 tabular-nums">טרם סונכרן</span>
+      </div>
+
+      <!-- Slim Auto-Refresh Progress Bar -->
+      <div class="flex flex-col gap-1">
+        <div class="flex items-center justify-between text-[11px] text-slate-400 font-semibold gap-2">
+          <span id="refreshMetaText" class="truncate">ממתין לסיום טעינת מסלול GTFS...</span>
+          <span id="countdownText" class="shrink-0 tabular-nums">--</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-[#1e293b] overflow-hidden">
+          <div id="refreshProgressBar" class="h-full w-0 rounded-full bg-gradient-to-l from-sky-400 to-teal-400 transition-all duration-300"></div>
+        </div>
+      </div>
+
+      <div id="liveBusesContainer" class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div class="col-span-full p-4 rounded-xl bg-[#0b1120] border border-slate-800 text-xs text-slate-400 text-center">
+          סנכרון ה-GPS יופעל אוטומטית ברקע מיד לאחר הצגת המפה.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. REAL DIRECTIONS CARD (/gtfs_routes/list) ==================== -->
+    <section class="bg-[#111827] border border-slate-800 rounded-2xl p-3.5 shadow-lg" aria-label="כיווני נסיעה מ-GTFS">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-extrabold text-white">כיווני נסיעה (<span class="font-mono text-sky-400 text-xs ltr-isolate">/gtfs_routes/list</span>)</h2>
+          <span id="variantsCountBadge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-[#1e293b] border border-slate-700 text-slate-300 tabular-nums">0</span>
+        </div>
+        <span id="targetDirectionNotice" class="hidden text-[11px] font-bold text-sky-300"></span>
+      </div>
+
+      <div id="variantsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div class="col-span-full p-3 rounded-xl bg-[#0b1120] border border-slate-800 text-xs text-slate-400 text-center">
+          טוען כיווני נסיעה אמיתיים מ-Open Bus Stride...
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. COLLAPSIBLE STOPS LIST CARD ==================== -->
+    <details id="stopsDetails" class="bg-[#111827] border border-slate-800 rounded-2xl shadow-lg overflow-hidden">
+      <summary class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 cursor-pointer select-none hover:bg-[#1e293b]/60 transition">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-extrabold text-white">רשימת תחנות GTFS לפי סדר</span>
+          <span id="stopsCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#1e293b] border border-slate-700 text-sky-300 tabular-nums">0 תחנות</span>
+          <span id="rideMetaBadge" class="text-[11px] text-slate-400 tabular-nums"></span>
+        </div>
+        <svg class="details-chevron w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </summary>
+
+      <div class="border-t border-slate-800 p-3 sm:p-3.5">
+        <div id="stopsTimelineContainer" class="flex flex-col gap-1.5 max-h-[480px] overflow-y-auto pl-0.5">
+          <div class="p-4 rounded-xl bg-[#0b1120] border border-slate-800 text-xs text-slate-400 text-center">
+            התחנות יוצגו כאן לאחר טעינת נתוני ה-GTFS.
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- ==================== 7. COLLAPSIBLE SETTINGS CARD ==================== -->
+    <details id="settingsDetails" class="bg-[#111827] border border-slate-800 rounded-2xl shadow-lg overflow-hidden">
+      <summary class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 cursor-pointer select-none hover:bg-[#1e293b]/60 transition">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-extrabold text-white">הגדרות קו, תחנת יעד ורענון</span>
+          <span id="controlsSummaryPill" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#1e293b] border border-slate-700 text-sky-300 tabular-nums">
+            קו 862 • יעד 20801 • 20 שנ׳
+          </span>
+        </div>
+        <svg class="details-chevron w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </summary>
+
+      <div class="border-t border-slate-800 p-3.5 sm:p-4">
+        <div class="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end">
+          <div class="col-span-1 sm:col-span-3 flex flex-col gap-1">
+            <label for="lineInput" class="text-xs font-bold text-slate-400">מספר קו</label>
+            <input
+              id="lineInput"
+              type="text"
+              value="862"
+              placeholder="862"
+              class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0b1120] border border-slate-700 text-white font-bold text-sm tabular-nums focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20"
+            />
+          </div>
+
+          <div class="col-span-1 sm:col-span-3 flex flex-col gap-1">
+            <label for="targetStopInput" class="text-xs font-bold text-slate-400">מק&quot;ט תחנת יעד</label>
+            <input
+              id="targetStopInput"
+              type="text"
+              inputmode="numeric"
+              value="20801"
+              placeholder="20801"
+              class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0b1120] border border-slate-700 text-white font-bold text-sm tabular-nums focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20"
+            />
+          </div>
+
+          <div class="col-span-2 sm:col-span-2 flex flex-col gap-1">
+            <label for="intervalSelect" class="text-xs font-bold text-slate-400">קצב רענון GPS</label>
+            <select
+              id="intervalSelect"
+              class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0b1120] border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-sky-400"
+            >
+              <option value="15">15 שניות</option>
+              <option value="20" selected>20 שניות</option>
+              <option value="30">30 שניות</option>
+              <option value="60">60 שניות</option>
+            </select>
+          </div>
+
+          <div class="col-span-2 sm:col-span-4 flex flex-wrap gap-2">
+            <button
+              id="loadRouteBtn"
+              type="button"
+              class="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-extrabold text-sm transition"
+            >
+              טען מסלול
+            </button>
+            <button
+              id="resetDefaultsBtn"
+              type="button"
+              class="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1e293b] hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-slate-200 font-bold text-xs transition"
+            >
+              איפוס
+            </button>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- ==================== 8. COLLAPSIBLE API TRANSPARENCY LOG CARD ==================== -->
+    <details id="logDetails" class="bg-[#111827] border border-slate-800 rounded-2xl shadow-lg overflow-hidden">
+      <summary class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 cursor-pointer select-none hover:bg-[#1e293b]/60 transition">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-extrabold text-white">לוג בקשות API</span>
+          <span id="logCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#1e293b] border border-slate-700 text-sky-300 tabular-nums">0 בקשות</span>
+          <span id="logErrBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-500/20 border border-red-500/40 text-red-300 tabular-nums">0 שגיאות</span>
+        </div>
+        <svg class="details-chevron w-5 h-5 text-slate-400 transition-transform duration-200 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </summary>
+
+      <div class="border-t border-slate-800 p-3.5 sm:p-4 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+          <span>כל בקשת <code class="font-mono text-slate-200">GET</code> שבוצעה בפועל מהדפדפן. לחץ על קישור לבדיקת ה-JSON הגולמי.</span>
+          <button id="clearLogBtn" type="button" class="min-h-[34px] px-3 py-1 rounded-lg bg-[#1e293b] hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">
+            נקה לוג
+          </button>
+        </div>
+        <div id="networkLogList" class="flex flex-col gap-2 max-h-[340px] overflow-y-auto"></div>
+      </div>
+    </details>
+
+    <footer class="text-center text-[11px] text-slate-500 pb-4">
+      נתוני אמת בלעדיים: Open Bus Stride API • מפה: © OpenStreetMap contributors
+    </footer>
+  </div>
+
+  <!-- Non-blocking Toast Notification (Zero alert/confirm) -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 translate-y-4 opacity-0 pointer-events-none z-[1400] transition-all duration-200 max-w-[calc(100vw-24px)]" role="status" aria-live="polite">
+    <div class="flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#111827]/95 border border-slate-700 shadow-2xl text-xs font-bold text-white">
+      <span id="toastDot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0"></span>
+      <span id="toastText"></span>
+    </div>
+  </div>
+
+  <!-- Leaflet 1.9.4 JS (unpkg primary + dynamic cdnjs fallback in JS) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    /**
+     * =========================================================================
+     * Pure Real-Data Israeli Transit Dashboard (Line 862 | Target Stop 20801)
+     * Source: Exclusively Open Bus Stride API (https://open-bus-stride-api.hasadna.org.il)
+     *
+     * Architecture & Guarantees:
+     * - ZERO dummy data, ZERO mock coordinates, ZERO demo/simulation mode,
+     *   ZERO hardcoded stop/route/operator names.
+     * - ZERO /openapi.json requests (eliminates mobile stalls).
+     * - NEVER sends `order_by` to /gtfs_ride_stops/list, /siri_rides/list,
+     *   or /siri_vehicle_locations/list (all sorting done client-side).
+     * - Strict AbortController timeouts: 12s for GTFS, 15s for SIRI.
+     * - Immediate map rendering once GTFS loads; SIRI runs asynchronously
+     *   in the background without blocking map display.
+     * - Uniform clean blue numbered circle markers for ALL stops (including
+     *   target stop 20801 — no star, no halo, no permanent floating label).
+     * - Opens centered on target stop 20801 (zoom 15) once GTFS loads.
+     * =========================================================================
+     */
+    (function () {
+      'use strict';
+
+      const STRIDE_BASE = 'https://open-bus-stride-api.hasadna.org.il';
+      const OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving';
+      const STORAGE_KEY = 'bus862_pure_gtfs_v6';
+
+      const GTFS_TIMEOUT_MS = 12000;
+      const SIRI_TIMEOUT_MS = 15000;
+
+      const DEFAULTS = {
+        lineNumber: '862',
+        targetStopCode: '20801',
+        refreshSec: 20,
+        mapTheme: 'light'
+      };
+
+      // =========================================================================
+      // Application State (Strictly Empty Until Live API Data Arrives)
+      // =========================================================================
+      const state = {
+        lineNumber: DEFAULTS.lineNumber,
+        targetStopCode: DEFAULTS.targetStopCode,
+        refreshSec: DEFAULTS.refreshSec,
+        mapTheme: DEFAULTS.mapTheme,
+        osrmSnapEnabled: false,
+        mapExpanded: false,
+        siriHistory24h: false, // false = live window, true = real 24h recorded window
+
+        // Loaded GTFS real records
+        routes: [],                     // Up to 4 deduplicated /gtfs_routes/list directions
+        selectedRouteId: null,
+        variantDataMap: new Map(),      // routeId -> { ride, stops, error }
+        stopDetailCache: new Map(),     // gtfs_stop_id -> real stop detail object
+        stopInflightMap: new Map(),     // gtfs_stop_id -> inflight Promise
+        osrmPathCache: new Map(),       // routeId -> [[lat, lon], ...]
+
+        // Active rendered route & real SIRI records
+        currentRide: null,
+        currentStops: [],
+        targetStopMatch: null,
+        siriRouteIdsCache: new Map(),   // line_ref -> [siri_route_id, ...]
+        liveVehicles: [],
+        siriStatusMode: 'idle',         // 'idle' | 'loading' | 'live' | 'zero_rides' | 'zero_locations' | 'error'
+        siriLastError: null,
+        siriLastRideSummary: null,      // In 24h mode if rides exist without locations
+        lastSiriSync: null,
+
+        // API Transparency Log
+        networkLog: [],
+
+        // Concurrency, AbortControllers & Timers
+        activeLoadToken: 0,
+        gtfsAbortController: null,
+        siriAbortController: null,
+        isLoadingGtfs: false,
+        isLoadingSiri: false,
+        secondsLeft: DEFAULTS.refreshSec,
+        tickTimer: null,
+        overlayElapsedTimer: null,
+        overlayStartPerf: 0,
+        toastTimer: null
+      };
+
+      // =========================================================================
+      // Leaflet Map Context
+      // =========================================================================
+      const mapCtx = {
+        map: null,
+        tileLayer: null,
+        routeLayer: null,
+        stopsLayer: null,
+        busesLayer: null,
+        stopMarkers: new Map(), // stop_sequence -> L.Marker
+        busMarkers: new Map()   // dedupKey -> L.Marker
+      };
+
+      // =========================================================================
+      // DOM Elements
+      // =========================================================================
+      const dom = {
+        headerLineNum: document.getElementById('headerLineNum'),
+        headerRouteName: document.getElementById('headerRouteName'),
+        headerAgencyBadge: document.getElementById('headerAgencyBadge'),
+        headerMetaLine: document.getElementById('headerMetaLine'),
+        liveClock: document.getElementById('liveClock'),
+        statusPill: document.getElementById('statusPill'),
+        statusDot: document.getElementById('statusDot'),
+        statusText: document.getElementById('statusText'),
+
+        geometryModeBadge: document.getElementById('geometryModeBadge'),
+        mapTilesBadge: document.getElementById('mapTilesBadge'),
+        mapWrapper: document.getElementById('mapWrapper'),
+        mapEl: document.getElementById('map'),
+        mapOverlay: document.getElementById('mapOverlay'),
+        mapOverlaySpinner: document.getElementById('mapOverlaySpinner'),
+        mapOverlayTitle: document.getElementById('mapOverlayTitle'),
+        mapOverlaySub: document.getElementById('mapOverlaySub'),
+        mapOverlayTimer: document.getElementById('mapOverlayTimer'),
+        overlayCancelBtn: document.getElementById('overlayCancelBtn'),
+        overlayRetryBtn: document.getElementById('overlayRetryBtn'),
+        mapHud: document.getElementById('mapHud'),
+        hudDot: document.getElementById('hudDot'),
+        hudSummary: document.getElementById('hudSummary'),
+        hudSub: document.getElementById('hudSub'),
+        centerTargetBtn: document.getElementById('centerTargetBtn'),
+        fitRouteBtn: document.getElementById('fitRouteBtn'),
+        osrmToggleBtn: document.getElementById('osrmToggleBtn'),
+        themeToggleBtn: document.getElementById('themeToggleBtn'),
+        expandMapBtn: document.getElementById('expandMapBtn'),
+        quickRefreshBtn: document.getElementById('quickRefreshBtn'),
+        quickRefreshIcon: document.getElementById('quickRefreshIcon'),
+        historyModeBanner: document.getElementById('historyModeBanner'),
+        backToLiveWindowBtn: document.getElementById('backToLiveWindowBtn'),
+
+        gtfsErrorBanner: document.getElementById('gtfsErrorBanner'),
+        gtfsErrorTitle: document.getElementById('gtfsErrorTitle'),
+        gtfsErrorMessage: document.getElementById('gtfsErrorMessage'),
+        gtfsErrorUrlBox: document.getElementById('gtfsErrorUrlBox'),
+        gtfsErrorBodyBox: document.getElementById('gtfsErrorBodyBox'),
+        gtfsErrorRetryBtn: document.getElementById('gtfsErrorRetryBtn'),
+        gtfsErrorLogBtn: document.getElementById('gtfsErrorLogBtn'),
+
+        liveBusesCount: document.getElementById('liveBusesCount'),
+        siriLastUpdate: document.getElementById('siriLastUpdate'),
+        refreshMetaText: document.getElementById('refreshMetaText'),
+        countdownText: document.getElementById('countdownText'),
+        refreshProgressBar: document.getElementById('refreshProgressBar'),
+        liveBusesContainer: document.getElementById('liveBusesContainer'),
+
+        variantsCountBadge: document.getElementById('variantsCountBadge'),
+        targetDirectionNotice: document.getElementById('targetDirectionNotice'),
+        variantsContainer: document.getElementById('variantsContainer'),
+
+        stopsDetails: document.getElementById('stopsDetails'),
+        stopsCountBadge: document.getElementById('stopsCountBadge'),
+        rideMetaBadge: document.getElementById('rideMetaBadge'),
+        stopsTimelineContainer: document.getElementById('stopsTimelineContainer'),
+
+        settingsDetails: document.getElementById('settingsDetails'),
+        controlsSummaryPill: document.getElementById('controlsSummaryPill'),
+        lineInput: document.getElementById('lineInput'),
+        targetStopInput: document.getElementById('targetStopInput'),
+        intervalSelect: document.getElementById('intervalSelect'),
+        loadRouteBtn: document.getElementById('loadRouteBtn'),
+        resetDefaultsBtn: document.getElementById('resetDefaultsBtn'),
+
+        logDetails: document.getElementById('logDetails'),
+        logCountBadge: document.getElementById('logCountBadge'),
+        logErrBadge: document.getElementById('logErrBadge'),
+        clearLogBtn: document.getElementById('clearLogBtn'),
+        networkLogList: document.getElementById('networkLogList'),
+
+        toast: document.getElementById('toast'),
+        toastDot: document.getElementById('toastDot'),
+        toastText: document.getElementById('toastText')
+      };
+
+      // =========================================================================
+      // Utility Functions
+      // =========================================================================
+
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /** Formats GTFS route_long_name symbols cleanly without inventing names */
+      function formatRouteLongName(raw) {
+        const str = String(raw || '').trim();
+        if (!str) return '';
+        return str
+          .replace(/-\d+#$/, '')
+          .replace(/\s*<->\s*/g, ' ⟵ ')
+          .trim();
+      }
+
+      /** Returns YYYY-MM-DD in Asia/Jerusalem timezone */
+      function getIsraelDateYMD(offsetDays = 0) {
+        const d = new Date(Date.now() + offsetDays * 86400000);
+        try {
+          const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Jerusalem',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+          }).formatToParts(d);
+          const y = parts.find(p => p.type === 'year').value;
+          const m = parts.find(p => p.type === 'month').value;
+          const day = parts.find(p => p.type === 'day').value;
+          return `${y}-${m}-${day}`;
+        } catch (_) {
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+      }
+
+      function todayISO() {
+        return getIsraelDateYMD(0);
+      }
+
+      function dateMinusDays(days) {
+        return getIsraelDateYMD(-Math.abs(days));
+      }
+
+      function isoNowMinus(minutes) {
+        return new Date(Date.now() - minutes * 60000).toISOString();
+      }
+
+      function isoNowPlus(minutes) {
+        return new Date(Date.now() + minutes * 60000).toISOString();
+      }
+
+      function formatIsraelClock(date) {
+        if (!date || Number.isNaN(date.getTime())) return '--:--:--';
+        try {
+          return date.toLocaleTimeString('he-IL', {
+            timeZone: 'Asia/Jerusalem',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+          });
+        } catch (_) {
+          return date.toLocaleTimeString('he-IL', { hour12: false });
+        }
+      }
+
+      function formatIsraelDateTimeShort(val) {
+        if (!val) return '—';
+        const d = new Date(val);
+        if (Number.isNaN(d.getTime())) return String(val);
+        try {
+          return d.toLocaleString('he-IL', {
+            timeZone: 'Asia/Jerusalem',
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          });
+        } catch (_) {
+          return d.toLocaleString('he-IL', { hour12: false });
+        }
+      }
+
+      function formatIsraelTimeShort(val) {
+        if (!val) return '—';
+        const str = String(val).trim();
+        if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(str)) {
+          return str.slice(0, 5);
+        }
+        const d = new Date(str);
+        if (Number.isNaN(d.getTime())) return str;
+        try {
+          return d.toLocaleTimeString('he-IL', {
+            timeZone: 'Asia/Jerusalem',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          });
+        } catch (_) {
+          return d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false });
+        }
+      }
+
+      function formatGpsAge(date) {
+        if (!date || Number.isNaN(date.getTime())) return '—';
+        const diffSec = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
+        if (diffSec < 5) return 'ממש עכשיו';
+        if (diffSec < 60) return `לפני ${diffSec} שנ׳`;
+        const diffMin = Math.round(diffSec / 60);
+        if (diffMin < 60) return `לפני ${diffMin} דק׳`;
+        const hours = (diffSec / 3600).toFixed(1).replace(/\.0$/, '');
+        return `לפני ${hours} שע׳`;
+      }
+
+      function toValidNumber(val) {
+        if (val === null || val === undefined || val === '') return NaN;
+        const n = Number(val);
+        return Number.isFinite(n) ? n : NaN;
+      }
+
+      function isValidGeoCoord(lat, lon) {
+        return (
+          Number.isFinite(lat) &&
+          Number.isFinite(lon) &&
+          lat !== 0 &&
+          lon !== 0 &&
+          lat >= -90 && lat <= 90 &&
+          lon >= -180 && lon <= 180
+        );
+      }
+
+      /** Haversine straight-line distance in kilometers */
+      function haversineKm(lat1, lon1, lat2, lon2) {
+        const toRad = deg => (deg * Math.PI) / 180;
+        const R = 6371;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function formatDistanceKm(km) {
+        if (!Number.isFinite(km)) return '—';
+        if (km < 1) return `${Math.round(km * 1000)} מ׳`;
+        return `${km.toFixed(2)} ק״מ`;
+      }
+
+      function showToast(message, tone = 'info') {
+        const palette = {
+          info: 'bg-sky-400',
+          success: 'bg-emerald-400',
+          warn: 'bg-amber-400',
+          error: 'bg-red-400'
+        };
+        dom.toastDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${palette[tone] || palette.info}`;
+        dom.toastText.textContent = message;
+        dom.toast.classList.remove('opacity-0', 'translate-y-4');
+        dom.toast.classList.add('opacity-100', 'translate-y-0');
+        if (state.toastTimer) clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          dom.toast.classList.add('opacity-0', 'translate-y-4');
+          dom.toast.classList.remove('opacity-100', 'translate-y-0');
+        }, 3200);
+      }
+
+      function setStatusPill(type, text) {
+        const styles = {
+          loading: 'bg-sky-500/15 border-sky-400/40 text-sky-300',
+          connected: 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300',
+          idle: 'bg-amber-500/15 border-amber-400/45 text-amber-300',
+          error: 'bg-red-500/15 border-red-400/50 text-red-300'
+        };
+        dom.statusPill.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${styles[type] || styles.loading}`;
+        dom.statusText.textContent = text;
+        dom.statusDot.classList.toggle('animate-pulse', type === 'loading' || type === 'connected');
+      }
+
+      function getAgencyDisplay(route) {
+        if (!route) return '';
+        const name = route.agency_name || route.operator_name || '';
+        if (String(name).trim()) return String(name).trim();
+        const opRef = route.operator_ref ?? route.operator_refs ?? null;
+        if (opRef !== null && opRef !== undefined && String(opRef).trim() !== '') {
+          return `מפעיל #${String(opRef).trim()}`;
+        }
+        return '';
+      }
+
+      function getRouteDirection(route) {
+        if (!route) return null;
+        if (route.route_direction !== null && route.route_direction !== undefined && route.route_direction !== '') {
+          return route.route_direction;
+        }
+        if (route.direction_id !== null && route.direction_id !== undefined && route.direction_id !== '') {
+          return route.direction_id;
+        }
+        return null;
+      }
+
+      function getSelectedRoute() {
+        return state.routes.find(r => r.id === state.selectedRouteId) || null;
+      }
+
+      // =========================================================================
+      // Map Loading Overlay with Live Ticking Elapsed Timer & Cancel/Retry
+      // =========================================================================
+
+      function startOverlayTimer() {
+        stopOverlayTimer();
+        state.overlayStartPerf = performance.now();
+        dom.mapOverlayTimer.textContent = '0.0 שנ׳';
+        dom.mapOverlayTimer.classList.remove('hidden');
+        state.overlayElapsedTimer = setInterval(() => {
+          const sec = (performance.now() - state.overlayStartPerf) / 1000;
+          dom.mapOverlayTimer.textContent = `${sec.toFixed(1)} שנ׳`;
+        }, 100);
+      }
+
+      function stopOverlayTimer() {
+        if (state.overlayElapsedTimer) {
+          clearInterval(state.overlayElapsedTimer);
+          state.overlayElapsedTimer = null;
+        }
+      }
+
+      function showMapOverlay({ title, subtitle = '', spinning = true, showCancel = true, showRetry = true, resetTimer = false }) {
+        dom.mapOverlay.classList.remove('hidden');
+        dom.mapOverlayTitle.textContent = title;
+        dom.mapOverlaySub.textContent = subtitle;
+        dom.mapOverlaySpinner.classList.toggle('hidden', !spinning);
+        dom.overlayCancelBtn.classList.toggle('hidden', !showCancel);
+        dom.overlayRetryBtn.classList.toggle('hidden', !showRetry);
+
+        if (spinning) {
+          if (resetTimer || !state.overlayElapsedTimer) {
+            startOverlayTimer();
+          }
+        } else {
+          stopOverlayTimer();
+          dom.mapOverlayTimer.classList.add('hidden');
+        }
+      }
+
+      function hideMapOverlay() {
+        stopOverlayTimer();
+        dom.mapOverlay.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // GTFS Error Banner Helpers
+      // =========================================================================
+
+      function getErrorPrefix(err) {
+        if (!err) return '[Error]';
+        if (err.errorKind === 'timeout') return '[Timeout]';
+        if (err.errorKind === 'cancelled') return '[Cancelled]';
+        if (err.errorKind === 'http' && err.status) return `[HTTP ${err.status}]`;
+        return '[Network / CORS Error]';
+      }
+
+      function showGtfsError(title, message, err) {
+        dom.gtfsErrorTitle.textContent = title;
+        dom.gtfsErrorMessage.textContent = message;
+        dom.gtfsErrorUrlBox.textContent = `${getErrorPrefix(err)} GET ${err?.url || STRIDE_BASE}`;
+        const body = err?.responseBody || err?.message || '';
+        if (body) {
+          dom.gtfsErrorBodyBox.textContent = body;
+          dom.gtfsErrorBodyBox.classList.remove('hidden');
+        } else {
+          dom.gtfsErrorBodyBox.classList.add('hidden');
+        }
+        dom.gtfsErrorBanner.classList.remove('hidden');
+      }
+
+      function hideGtfsError() {
+        dom.gtfsErrorBanner.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // Settings Persistence (Fresh Key: bus862_pure_gtfs_v6)
+      // =========================================================================
+
+      function updateControlsSummary() {
+        dom.controlsSummaryPill.textContent = `קו ${state.lineNumber} • יעד ${state.targetStopCode || 'ללא'} • ${state.refreshSec} שנ׳`;
+        dom.centerTargetBtn.textContent = state.targetStopCode ? `מרכז על ${state.targetStopCode}` : 'מרכז על תחנת יעד';
+      }
+
+      function loadPreferences() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const saved = JSON.parse(raw);
+            if (typeof saved.lineNumber === 'string' && saved.lineNumber.trim()) {
+              state.lineNumber = saved.lineNumber.trim();
+            }
+            if (typeof saved.targetStopCode === 'string') {
+              state.targetStopCode = saved.targetStopCode.trim();
+            }
+            if ([15, 20, 30, 60].includes(Number(saved.refreshSec))) {
+              state.refreshSec = Number(saved.refreshSec);
+            }
+            if (['light', 'dark'].includes(saved.mapTheme)) {
+              state.mapTheme = saved.mapTheme;
+            }
+          }
+        } catch (_) {}
+
+        dom.lineInput.value = state.lineNumber;
+        dom.targetStopInput.value = state.targetStopCode;
+        dom.intervalSelect.value = String(state.refreshSec);
+        dom.headerLineNum.textContent = state.lineNumber;
+        state.secondsLeft = state.refreshSec;
+        updateControlsSummary();
+      }
+
+      function savePreferences() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            lineNumber: state.lineNumber,
+            targetStopCode: state.targetStopCode,
+            refreshSec: state.refreshSec,
+            mapTheme: state.mapTheme
+          }));
+        } catch (_) {}
+        updateControlsSummary();
+      }
+
+      // =========================================================================
+      // Transparent Logged Fetch Wrapper (Strict AbortController Timeouts)
+      // =========================================================================
+
+      function appendNetworkLog(entry) {
+        state.networkLog.unshift(entry);
+        if (state.networkLog.length > 150) {
+          state.networkLog.length = 150;
+        }
+        renderNetworkLog();
+      }
+
+      function renderNetworkLog() {
+        const total = state.networkLog.length;
+        const errs = state.networkLog.filter(e => !e.ok).length;
+        dom.logCountBadge.textContent = `${total} בקשות`;
+        dom.logErrBadge.textContent = `${errs} שגיאות`;
+        dom.logErrBadge.classList.toggle('hidden', errs === 0);
+
+        if (total === 0) {
+          dom.networkLogList.innerHTML = `<div class="p-3 rounded-xl bg-[#0b1120] border border-slate-800 text-xs text-slate-500 text-center">אין בקשות בלוג עדיין.</div>`;
+          return;
+        }
+
+        dom.networkLogList.innerHTML = state.networkLog.map(entry => {
+          let badgeCls = 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+          let statusLabel = entry.status ? `HTTP ${entry.status}` : 'OK';
+
+          if (!entry.ok) {
+            if (entry.errorKind === 'timeout') {
+              badgeCls = 'bg-amber-500/15 border-amber-500/45 text-amber-300';
+              statusLabel = 'TIMEOUT';
+            } else if (entry.errorKind === 'cancelled') {
+              badgeCls = 'bg-slate-600/25 border-slate-500/45 text-slate-300';
+              statusLabel = 'CANCELLED';
+            } else if (entry.errorKind === 'http' && entry.status) {
+              badgeCls = 'bg-red-500/15 border-red-500/40 text-red-300';
+              statusLabel = `HTTP ${entry.status}`;
+            } else {
+              badgeCls = 'bg-red-500/15 border-red-500/40 text-red-300';
+              statusLabel = 'NET / CORS';
+            }
+          }
+
+          return `
+            <div class="p-2.5 rounded-xl bg-[#0b1120] border border-slate-800 flex flex-col gap-1.5 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[10px] font-bold text-slate-300">GET</span>
+                  <span class="px-2 py-0.5 rounded-md border font-mono font-bold text-[11px] ${badgeCls}">${escapeHtml(statusLabel)}</span>
+                  <span class="font-bold text-slate-200">${escapeHtml(entry.label)}</span>
+                  ${entry.recordCount !== null ? `<span class="text-sky-300 font-semibold tabular-nums">(${entry.recordCount} רשומות)</span>` : ''}
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400 tabular-nums">
+                  <span>${entry.durationMs}ms</span>
+                  <span class="ltr-isolate">${escapeHtml(entry.timeStr)}</span>
+                </div>
+              </div>
+              <a
+                href="${escapeHtml(entry.url)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-mono text-[11px] text-sky-400 hover:text-sky-300 underline break-all ltr-isolate"
+              >${escapeHtml(entry.url)}</a>
+              ${entry.errorBody ? `<pre class="p-2 rounded-lg bg-red-950/40 border border-red-500/25 text-[11px] text-red-200 font-mono whitespace-pre-wrap break-all ltr-isolate max-h-24 overflow-y-auto">${escapeHtml(entry.errorBody)}</pre>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      /**
+       * Performs a logged GET JSON fetch with strict timeout + optional external AbortSignal.
+       */
+      async function loggedFetchJson(url, label, timeoutMs, externalSignal = null) {
+        const started = performance.now();
+        const timeStr = formatIsraelClock(new Date());
+        const controller = new AbortController();
+        let timedOut = false;
+
+        const onExternalAbort = () => controller.abort();
+        if (externalSignal) {
+          if (externalSignal.aborted) {
+            const err = new Error('הבקשה בוטלה על ידי המשתמש');
+            err.errorKind = 'cancelled';
+            err.url = url;
+            throw err;
+          }
+          externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
+
+        const timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs);
+
+        try {
+          const res = await fetch(url, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: controller.signal
+          });
+          const durationMs = Math.round(performance.now() - started);
+
+          if (!res.ok) {
+            let rawText = '';
+            try {
+              rawText = await res.text();
+            } catch (_) {}
+
+            let prettyBody = rawText.trim();
+            if (prettyBody) {
+              try {
+                prettyBody = JSON.stringify(JSON.parse(prettyBody), null, 2);
+              } catch (_) {}
+            }
+            if (prettyBody.length > 700) {
+              prettyBody = `${prettyBody.slice(0, 700)}...`;
+            }
+
+            appendNetworkLog({
+              ok: false,
+              errorKind: 'http',
+              status: res.status,
+              label,
+              url,
+              durationMs,
+              timeStr,
+              recordCount: null,
+              errorBody: prettyBody || `${res.status} ${res.statusText || 'HTTP Error'}`
+            });
+
+            const err = new Error(`HTTP ${res.status}${res.statusText ? ` (${res.statusText})` : ''}`);
+            err.errorKind = 'http';
+            err.status = res.status;
+            err.url = url;
+            err.responseBody = prettyBody;
+            throw err;
+          }
+
+          const data = await res.json();
+          const recordCount = Array.isArray(data) ? data.length : (data && typeof data === 'object' ? 1 : 0);
+
+          appendNetworkLog({
+            ok: true,
+            errorKind: null,
+            status: res.status,
+            label,
+            url,
+            durationMs,
+            timeStr,
+            recordCount,
+            errorBody: ''
+          });
+
+          return data;
+        } catch (err) {
+          if (!err.errorKind) {
+            const durationMs = Math.round(performance.now() - started);
+            const isAbort = err && err.name === 'AbortError';
+            let errorKind = 'network';
+            let detail = err?.message || 'Network / CORS Error';
+
+            if (isAbort && timedOut) {
+              errorKind = 'timeout';
+              detail = `Timeout after ${Math.round(timeoutMs / 1000)}s`;
+            } else if (isAbort) {
+              errorKind = 'cancelled';
+              detail = 'הבקשה בוטלה';
+            }
+
+            appendNetworkLog({
+              ok: false,
+              errorKind,
+              status: null,
+              label,
+              url,
+              durationMs,
+              timeStr,
+              recordCount: null,
+              errorBody: detail
+            });
+
+            err.errorKind = errorKind;
+            err.url = url;
+            err.responseBody = detail;
+          }
+          throw err;
+        } finally {
+          clearTimeout(timer);
+          if (externalSignal) {
+            externalSignal.removeEventListener('abort', onExternalAbort);
+          }
+        }
+      }
+
+      // =========================================================================
+      // Leaflet Map Initialization & Basemap Controls (Standard OpenStreetMap)
+      // =========================================================================
+
+      function ensureLeafletLoaded(onReady) {
+        if (typeof window.L !== 'undefined') {
+          onReady();
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+        script.onload = () => onReady();
+        script.onerror = () => {
+          setStatusPill('error', 'שגיאת Leaflet');
+          showMapOverlay({
+            title: 'נכשלה טעינת ספריית המפה Leaflet',
+            subtitle: 'בדוק חיבור אינטרנט ונסה לרענן את הדף.',
+            spinning: false,
+            showCancel: false,
+            showRetry: true
+          });
+        };
+        document.head.appendChild(script);
+      }
+
+      function applyMapTheme(theme) {
+        const isDark = theme === 'dark';
+        dom.mapEl.classList.toggle('map-dark-tiles', isDark);
+        dom.themeToggleBtn.textContent = isDark ? 'מפה בהירה' : 'מפה כהה';
+        dom.mapTilesBadge.textContent = isDark ? 'OpenStreetMap (כהה)' : 'OpenStreetMap';
+      }
+
+      function initMap() {
+        if (mapCtx.map || typeof window.L === 'undefined') return;
+
+        // Neutral initial view before real GTFS coordinates arrive
+        mapCtx.map = L.map('map', {
+          center: [31.9, 34.85],
+          zoom: 9,
+          zoomControl: false,
+          attributionControl: true
+        });
+
+        // Place zoom controls on top-right so top-left floating HUD never overlaps
+        L.control.zoom({ position: 'topright' }).addTo(mapCtx.map);
+
+        mapCtx.tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(mapCtx.map);
+
+        mapCtx.routeLayer = L.layerGroup().addTo(mapCtx.map);
+        mapCtx.stopsLayer = L.layerGroup().addTo(mapCtx.map);
+        mapCtx.busesLayer = L.layerGroup().addTo(mapCtx.map);
+
+        // Bind target stop picker inside any opened stop popup
+        mapCtx.map.on('popupopen', e => {
+          const popupEl = e.popup?.getElement();
+          if (!popupEl) return;
+          const btn = popupEl.querySelector('[data-pick-target-code]');
+          if (btn) {
+            btn.addEventListener('click', () => {
+              const code = btn.getAttribute('data-pick-target-code');
+              if (code) {
+                mapCtx.map.closePopup();
+                updateTargetStopCode(code);
+              }
+            });
+          }
+        });
+
+        applyMapTheme(state.mapTheme);
+      }
+
+      function clearAllMapLayers() {
+        if (!mapCtx.map) return;
+        mapCtx.routeLayer.clearLayers();
+        mapCtx.stopsLayer.clearLayers();
+        mapCtx.busesLayer.clearLayers();
+        mapCtx.stopMarkers.clear();
+        mapCtx.busMarkers.clear();
+        dom.mapHud.classList.add('hidden');
+        dom.centerTargetBtn.disabled = true;
+        dom.fitRouteBtn.disabled = true;
+      }
+
+      function centerOnTargetStop() {
+        if (!mapCtx.map || !state.targetStopMatch) return false;
+        mapCtx.map.setView([state.targetStopMatch.lat, state.targetStopMatch.lon], 15);
+        return true;
+      }
+
+      function fitMapToCurrentRoute() {
+        if (!mapCtx.map || !state.currentStops.length) return;
+        const pts = state.currentStops.map(s => [s.lat, s.lon]);
+        state.liveVehicles.forEach(v => pts.push([v.lat, v.lon]));
+        if (pts.length >= 2) {
+          mapCtx.map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 15 });
+        } else if (pts.length === 1) {
+          mapCtx.map.setView(pts[0], 15);
+        }
+      }
+
+      // =========================================================================
+      // FAST GTFS PIPELINE (STEPS 1-4 — ZERO /openapi.json, ZERO order_by)
+      // =========================================================================
+
+      /**
+       * Step 1: Fetch /gtfs_routes/list for last 7 days (fallback 30 days).
+       * Deduplicates by line_ref (or route_direction) keeping the latest GTFS date.
+       */
+      async function fetchRealGtfsRoutes(lineNumber, signal) {
+        const encLine = encodeURIComponent(lineNumber);
+        const url7 = `${STRIDE_BASE}/gtfs_routes/list?route_short_name=${encLine}&date_from=${dateMinusDays(7)}&date_to=${todayISO()}&limit=100`;
+        let rows = await loggedFetchJson(url7, `GTFS Routes (7 ימים, קו ${lineNumber})`, GTFS_TIMEOUT_MS, signal);
+
+        if (!Array.isArray(rows) || rows.length === 0) {
+          const url30 = `${STRIDE_BASE}/gtfs_routes/list?route_short_name=${encLine}&date_from=${dateMinusDays(30)}&date_to=${todayISO()}&limit=100`;
+          rows = await loggedFetchJson(url30, `GTFS Routes (30 ימים, קו ${lineNumber})`, GTFS_TIMEOUT_MS, signal);
+        }
+
+        if (!Array.isArray(rows) || rows.length === 0) return [];
+
+        // Exact line short name match if present
+        const exact = rows.filter(r => String(r?.route_short_name ?? '').trim() === lineNumber);
+        const pool = exact.length > 0 ? exact : rows;
+
+        // Deduplicate by line_ref (fallback to direction + mkt), keeping most recent date
+        const byKey = new Map();
+        pool.forEach(r => {
+          if (!r || r.id == null) return;
+          const dir = getRouteDirection(r);
+          const key = r.line_ref != null
+            ? `lr_${r.line_ref}`
+            : `dir_${dir ?? ''}_${r.route_mkt ?? r.id}`;
+
+          const prev = byKey.get(key);
+          const rDate = String(r.date || '');
+          const pDate = String(prev?.date || '');
+
+          if (!prev || rDate > pDate || (rDate === pDate && Number(r.id) > Number(prev.id))) {
+            byKey.set(key, r);
+          }
+        });
+
+        // Sort cleanly by route_direction ascending, then line_ref; limit to 4 variants
+        return Array.from(byKey.values())
+          .sort((a, b) => {
+            const dA = String(getRouteDirection(a) ?? '99');
+            const dB = String(getRouteDirection(b) ?? '99');
+            if (dA !== dB) return dA.localeCompare(dB, undefined, { numeric: true });
+            return Number(a.line_ref || 0) - Number(b.line_ref || 0);
+          })
+          .slice(0, 4);
+      }
+
+      /**
+       * Step 2: Fetch 1 recent ride for a single route.
+       * Tries gtfs_route_id first; falls back to gtfs_route_ids if empty, 4xx, or mismatched.
+       */
+      async function fetchRideForRoute(route, signal) {
+        const idStr = encodeURIComponent(route.id);
+
+        const tryFetch = async (paramName) => {
+          const url = `${STRIDE_BASE}/gtfs_rides/list?${paramName}=${idStr}&limit=5`;
+          const rows = await loggedFetchJson(url, `GTFS Rides (${paramName}=${route.id})`, GTFS_TIMEOUT_MS, signal);
+          if (!Array.isArray(rows) || rows.length === 0) return null;
+
+          // Validate gtfs_route_id if present in payload (FastAPI ignores unknown params)
+          const matched = rows.filter(r => r && (r.gtfs_route_id == null || Number(r.gtfs_route_id) === Number(route.id)));
+          if (matched.length === 0) return null;
+
+          // Pick the first / most recent ride
+          matched.sort((a, b) => String(b.start_time || '').localeCompare(String(a.start_time || '')));
+          return matched[0];
+        };
+
+        try {
+          const ride1 = await tryFetch('gtfs_route_id');
+          if (ride1) return ride1;
+        } catch (err) {
+          if (err.errorKind === 'cancelled') throw err;
+        }
+
+        return await tryFetch('gtfs_route_ids');
+      }
+
+      /**
+       * Step 3: Fetch ride stops WITHOUT order_by.
+       * Primary: gtfs_ride_ids=${ride.id}. Validates gtfs_ride_id matches; falls back to gtfs_ride_id.
+       */
+      async function fetchRideStopsForRide(ride, signal) {
+        const idStr = encodeURIComponent(ride.id);
+        const rideIdNum = Number(ride.id);
+
+        const validateRows = (rows) => {
+          if (!Array.isArray(rows) || rows.length === 0) return { valid: false, items: [] };
+          const hasRideIdField = rows.some(item => item && item.gtfs_ride_id !== undefined && item.gtfs_ride_id !== null);
+          if (!hasRideIdField) return { valid: true, items: rows };
+          const matching = rows.filter(item => item && Number(item.gtfs_ride_id) === rideIdNum);
+          return { valid: matching.length > 0 && matching.length === rows.length, items: matching };
+        };
+
+        let lastErr = null;
+        // Attempt 1: plural gtfs_ride_ids (NO order_by)
+        try {
+          const urlPlural = `${STRIDE_BASE}/gtfs_ride_stops/list?gtfs_ride_ids=${idStr}&limit=200`;
+          const rows1 = await loggedFetchJson(urlPlural, `GTFS Ride Stops (gtfs_ride_ids=${ride.id})`, GTFS_TIMEOUT_MS, signal);
+          const check1 = validateRows(rows1);
+          if (check1.items.length > 0 && check1.valid) {
+            return check1.items;
+          }
+          // If mismatched gtfs_ride_id detected, continue to singular fallback
+        } catch (err) {
+          if (err.errorKind === 'cancelled') throw err;
+          lastErr = err;
+        }
+
+        // Attempt 2: singular gtfs_ride_id (NO order_by)
+        try {
+          const urlSingular = `${STRIDE_BASE}/gtfs_ride_stops/list?gtfs_ride_id=${idStr}&limit=200`;
+          const rows2 = await loggedFetchJson(urlSingular, `GTFS Ride Stops (gtfs_ride_id=${ride.id})`, GTFS_TIMEOUT_MS, signal);
+          const check2 = validateRows(rows2);
+          if (check2.items.length > 0) {
+            return check2.items;
+          }
+          return [];
+        } catch (err) {
+          throw err || lastErr;
+        }
+      }
+
+      /** Extracts stop fields from flat or nested gtfs_ride_stop JSON */
+      function normalizeRideStopItem(item, idx) {
+        const nested = item.gtfs_stop && typeof item.gtfs_stop === 'object' ? item.gtfs_stop : {};
+        const lat = toValidNumber(
+          item.gtfs_stop__lat ?? item.gtfs_stop__latitude ??
+          nested.lat ?? nested.latitude ??
+          item.lat ?? item.latitude
+        );
+        const lon = toValidNumber(
+          item.gtfs_stop__lon ?? item.gtfs_stop__lng ?? item.gtfs_stop__longitude ??
+          nested.lon ?? nested.lng ?? nested.longitude ??
+          item.lon ?? item.lng ?? item.longitude
+        );
+        const codeRaw = item.gtfs_stop__code ?? nested.code ?? item.stop_code ?? item.code;
+        const nameRaw = item.gtfs_stop__name ?? nested.name ?? item.stop_name ?? item.name;
+        const cityRaw = item.gtfs_stop__city ?? nested.city ?? item.stop_city ?? item.city;
+        const seqNum = toValidNumber(item.stop_sequence ?? item.sequence ?? (idx + 1));
+
+        return {
+          gtfs_stop_id: item.gtfs_stop_id ?? nested.id ?? null,
+          stop_sequence: Number.isFinite(seqNum) ? seqNum : (idx + 1),
+          arrival_time: item.arrival_time || item.departure_time || null,
+          departure_time: item.departure_time || null,
+          code: codeRaw !== null && codeRaw !== undefined ? String(codeRaw).trim() : '',
+          name: nameRaw !== null && nameRaw !== undefined ? String(nameRaw).trim() : '',
+          city: cityRaw !== null && cityRaw !== undefined ? String(cityRaw).trim() : '',
+          lat,
+          lon
+        };
+      }
+
+      /** Fetches & caches /gtfs_stops/get?id=... with inflight deduplication */
+      async function fetchStopDetailCached(stopId, signal) {
+        const key = String(stopId);
+        if (state.stopDetailCache.has(key)) {
+          return state.stopDetailCache.get(key);
+        }
+        if (state.stopInflightMap.has(key)) {
+          return state.stopInflightMap.get(key);
+        }
+
+        const promise = (async () => {
+          const url = `${STRIDE_BASE}/gtfs_stops/get?id=${encodeURIComponent(stopId)}`;
+          const detail = await loggedFetchJson(url, `GTFS Stop #${stopId}`, GTFS_TIMEOUT_MS, signal);
+          if (detail && typeof detail === 'object') {
+            state.stopDetailCache.set(key, detail);
+            return detail;
+          }
+          return null;
+        })().finally(() => {
+          state.stopInflightMap.delete(key);
+        });
+
+        state.stopInflightMap.set(key, promise);
+        return promise;
+      }
+
+      /** Step 4: Resolve missing stop coordinates/code/name in parallel batches of 10 */
+      async function enrichStopsInBatches(rawItemsByRoute, signal, onProgress) {
+        // Parse & client-side sort each route's ride stops
+        const parsedByRoute = new Map();
+        const missingIdsSet = new Set();
+
+        for (const [routeId, rawItems] of rawItemsByRoute.entries()) {
+          const parsed = rawItems
+            .map((item, idx) => normalizeRideStopItem(item, idx))
+            .sort((a, b) => a.stop_sequence - b.stop_sequence);
+
+          parsedByRoute.set(routeId, parsed);
+
+          parsed.forEach(s => {
+            const hasGeo = isValidGeoCoord(s.lat, s.lon);
+            const hasMeta = Boolean(s.code && s.name);
+            if ((!hasGeo || !hasMeta) && s.gtfs_stop_id != null) {
+              const key = String(s.gtfs_stop_id);
+              if (!state.stopDetailCache.has(key)) {
+                missingIdsSet.add(s.gtfs_stop_id);
+              }
+            }
+          });
+        }
+
+        const missingIds = Array.from(missingIdsSet);
+        const total = missingIds.length;
+        let done = 0;
+
+        if (total > 0) {
+          const BATCH_SIZE = 10;
+          if (onProgress) onProgress(0, total);
+
+          for (let i = 0; i < total; i += BATCH_SIZE) {
+            if (signal?.aborted) {
+              const err = new Error('הטעינה בוטלה');
+              err.errorKind = 'cancelled';
+              throw err;
+            }
+            const batch = missingIds.slice(i, i + BATCH_SIZE);
+            await Promise.allSettled(
+              batch.map(async stopId => {
+                try {
+                  await fetchStopDetailCached(stopId, signal);
+                } finally {
+                  done += 1;
+                  if (onProgress) onProgress(done, total);
+                }
+              })
+            );
+          }
+        }
+
+        // Merge enriched fields and keep ONLY stops with valid numeric lat & lon
+        const finalStopsByRoute = new Map();
+        for (const [routeId, parsed] of parsedByRoute.entries()) {
+          const validStops = parsed
+            .map(s => {
+              const detail = s.gtfs_stop_id != null ? state.stopDetailCache.get(String(s.gtfs_stop_id)) : null;
+              if (!detail) return s;
+              const dLat = toValidNumber(detail.lat ?? detail.latitude);
+              const dLon = toValidNumber(detail.lon ?? detail.lng ?? detail.longitude);
+              return {
+                ...s,
+                code: detail.code !== undefined && detail.code !== null ? String(detail.code).trim() : s.code,
+                name: detail.name !== undefined && detail.name !== null ? String(detail.name).trim() : s.name,
+                city: detail.city !== undefined && detail.city !== null ? String(detail.city).trim() : s.city,
+                lat: Number.isFinite(dLat) ? dLat : s.lat,
+                lon: Number.isFinite(dLon) ? dLon : s.lon
+              };
+            })
+            .filter(s => isValidGeoCoord(s.lat, s.lon))
+            .sort((a, b) => a.stop_sequence - b.stop_sequence);
+
+          finalStopsByRoute.set(routeId, validStops);
+        }
+
+        return finalStopsByRoute;
+      }
+
+      // =========================================================================
+      // Optional User-Triggered OSRM Road Geometry Snapping (Default OFF)
+      // =========================================================================
+
+      async function fetchOsrmSnappedGeometry(routeId, stops) {
+        if (state.osrmPathCache.has(routeId)) {
+          return state.osrmPathCache.get(routeId);
+        }
+        if (!stops || stops.length < 2) return null;
+
+        // OSRM public server allows up to ~100 coordinates; downsample evenly if needed
+        let sample = stops;
+        if (stops.length > 90) {
+          const step = (stops.length - 1) / 89;
+          sample = [];
+          for (let i = 0; i < 89; i++) {
+            sample.push(stops[Math.round(i * step)]);
+          }
+          sample.push(stops[stops.length - 1]);
+        }
+
+        const coordStr = sample.map(s => `${s.lon.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
+        const url = `${OSRM_BASE}/${coordStr}?overview=full&geometries=geojson`;
+        const data = await loggedFetchJson(url, `OSRM Road Geometry (${sample.length} תחנות)`, GTFS_TIMEOUT_MS);
+
+        const coords = data?.routes?.[0]?.geometry?.coordinates;
+        if (!Array.isArray(coords) || coords.length < 2) {
+          throw new Error('OSRM לא החזיר גאומטריית כביש');
+        }
+        const latLngs = coords.map(c => [Number(c[1]), Number(c[0])]).filter(p => isValidGeoCoord(p[0], p[1]));
+        if (latLngs.length >= 2) {
+          state.osrmPathCache.set(routeId, latLngs);
+          return latLngs;
+        }
+        return null;
+      }
+
+      // =========================================================================
+      // NON-BLOCKING FAST SIRI LIVE GPS PIPELINE (RUNS AFTER MAP IS VISIBLE)
+      // =========================================================================
+
+      /** Step 1: Resolve & cache siri_route_ids for active direction's line_ref */
+      async function fetchSiriRouteIds(lineRef, signal) {
+        const key = String(lineRef ?? '').trim();
+        if (!key) return [];
+        if (state.siriRouteIdsCache.has(key)) {
+          return state.siriRouteIdsCache.get(key);
+        }
+
+        const tryParam = async (paramName) => {
+          const url = `${STRIDE_BASE}/siri_routes/list?${paramName}=${encodeURIComponent(key)}&limit=20`;
+          const rows = await loggedFetchJson(url, `SIRI Routes (${paramName}=${key})`, SIRI_TIMEOUT_MS, signal);
+          if (!Array.isArray(rows) || rows.length === 0) return [];
+          const hasLineRefField = rows.some(r => r && r.line_ref != null);
+          const filtered = hasLineRefField
+            ? rows.filter(r => r && String(r.line_ref).trim() === key)
+            : rows;
+          return Array.from(new Set(filtered.map(r => r?.id).filter(id => id != null).map(String)));
+        };
+
+        let ids = [];
+        try {
+          ids = await tryParam('line_ref');
+        } catch (err) {
+          if (err.errorKind === 'cancelled') throw err;
+          if (err.status !== 400 && err.status !== 422) throw err;
+        }
+
+        if (ids.length === 0) {
+          try {
+            ids = await tryParam('line_refs');
+          } catch (err) {
+            if (err.errorKind === 'cancelled') throw err;
+            if (err.status !== 400 && err.status !== 422) throw err;
+          }
+        }
+
+        if (ids.length > 0) {
+          state.siriRouteIdsCache.set(key, ids);
+        }
+        return ids;
+      }
+
+      /** Step 2: Check active rides via /siri_rides/list (NO order_by, validated) */
+      async function fetchSiriRidesForRouteIds(routeIds, lookbackMinutes, signal) {
+        const fromIso = encodeURIComponent(isoNowMinus(lookbackMinutes));
+        const toIso = encodeURIComponent(isoNowPlus(30));
+        const routeIdSet = new Set(routeIds.map(String));
+
+        const filterMatchingRides = (rows) => {
+          if (!Array.isArray(rows) || rows.length === 0) return { valid: true, items: [] };
+          const hasField = rows.some(r => r && r.siri_route_id != null);
+          if (!hasField) return { valid: true, items: rows };
+          const matched = rows.filter(r => r && routeIdSet.has(String(r.siri_route_id)));
+          // If rows came back but none belong to our routeIds, query param may have been ignored
+          return { valid: matched.length > 0, items: matched };
+        };
+
+        const urlPlural = `${STRIDE_BASE}/siri_rides/list?siri_route_ids=${encodeURIComponent(routeIds.join(','))}&scheduled_start_time_from=${fromIso}&scheduled_start_time_to=${toIso}&limit=50`;
+        let rows = [];
+        let needsSingularFallback = false;
+
+        try {
+          rows = await loggedFetchJson(
+            urlPlural,
+            `SIRI Rides (${lookbackMinutes > 200 ? '24 שע׳' : 'חלון פעיל'})`,
+            SIRI_TIMEOUT_MS,
+            signal
+          );
+          const check = filterMatchingRides(rows);
+          if (rows.length > 0 && !check.valid) {
+            needsSingularFallback = true;
+          } else {
+            rows = check.items;
+          }
+        } catch (err) {
+          if (err.errorKind === 'cancelled') throw err;
+          if (err.status === 400 || err.status === 422) {
+            needsSingularFallback = true;
+          } else {
+            throw err;
+          }
+        }
+
+        if (needsSingularFallback) {
+          const results = await Promise.allSettled(
+            routeIds.slice(0, 4).map(rid => {
+              const u = `${STRIDE_BASE}/siri_rides/list?siri_route_id=${encodeURIComponent(rid)}&scheduled_start_time_from=${fromIso}&scheduled_start_time_to=${toIso}&limit=50`;
+              return loggedFetchJson(u, `SIRI Rides (siri_route_id=${rid})`, SIRI_TIMEOUT_MS, signal);
+            })
+          );
+          const merged = [];
+          results.forEach(res => {
+            if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+              merged.push(...res.value);
+            }
+          });
+          rows = filterMatchingRides(merged).items;
+        }
+
+        // Client-side sort newest scheduled_start_time first (NEVER server order_by)
+        return rows.sort((a, b) => {
+          const tA = String(a?.scheduled_start_time || '');
+          const tB = String(b?.scheduled_start_time || '');
+          if (tA !== tB) return tB.localeCompare(tA);
+          return Number(b?.id || 0) - Number(a?.id || 0);
+        });
+      }
+
+      /** Step 3: Fetch GPS locations ONLY when active siri_ride_ids > 0 (NO order_by) */
+      async function fetchSiriLocationsForRideIds(rides, lookbackMinutes, signal) {
+        const rideVehicleMap = new Map();
+        const activeIds = [];
+
+        for (const r of rides) {
+          if (!r || r.id == null) continue;
+          const idStr = String(r.id);
+          if (!rideVehicleMap.has(idStr)) {
+            if (r.vehicle_ref) rideVehicleMap.set(idStr, String(r.vehicle_ref).trim());
+            activeIds.push(idStr);
+          }
+          if (activeIds.length >= 15) break;
+        }
+        if (activeIds.length === 0) return [];
+
+        const activeIdSet = new Set(activeIds);
+        const fromIso = encodeURIComponent(isoNowMinus(lookbackMinutes));
+        const toIso = encodeURIComponent(isoNowPlus(2));
+
+        const filterMatchingLocs = (rows) => {
+          if (!Array.isArray(rows) || rows.length === 0) return { valid: true, items: [] };
+          const hasField = rows.some(item => item && item.siri_ride_id != null);
+          if (!hasField) return { valid: true, items: rows };
+          const matched = rows.filter(item => item && activeIdSet.has(String(item.siri_ride_id)));
+          return { valid: matched.length > 0, items: matched };
+        };
+
+        const urlPlural = `${STRIDE_BASE}/siri_vehicle_locations/list?siri_ride_ids=${encodeURIComponent(activeIds.join(','))}&recorded_at_time_from=${fromIso}&recorded_at_time_to=${toIso}&limit=200`;
+        let rawRows = [];
+        let needsSingularFallback = false;
+
+        try {
+          rawRows = await loggedFetchJson(
+            urlPlural,
+            `SIRI GPS Locations (${activeIds.length} rides)`,
+            SIRI_TIMEOUT_MS,
+            signal
+          );
+          const check = filterMatchingLocs(rawRows);
+          if (rawRows.length > 0 && !check.valid) {
+            needsSingularFallback = true;
+          } else {
+            rawRows = check.items;
+          }
+        } catch (err) {
+          if (err.errorKind === 'cancelled') throw err;
+          if (err.status === 400 || err.status === 422) {
+            needsSingularFallback = true;
+          } else {
+            throw err;
+          }
+        }
+
+        if (needsSingularFallback) {
+          const subset = activeIds.slice(0, 6);
+          const settled = await Promise.allSettled(
+            subset.map(rid => {
+              const u = `${STRIDE_BASE}/siri_vehicle_locations/list?siri_ride_id=${encodeURIComponent(rid)}&recorded_at_time_from=${fromIso}&recorded_at_time_to=${toIso}&limit=50`;
+              return loggedFetchJson(u, `SIRI GPS (siri_ride_id=${rid})`, SIRI_TIMEOUT_MS, signal);
+            })
+          );
+          const merged = [];
+          settled.forEach(res => {
+            if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+              merged.push(...res.value);
+            }
+          });
+          rawRows = filterMatchingLocs(merged).items;
+        }
+
+        // Deduplicate by siri_ride_id (or vehicle_ref), keeping newest recorded_at_time
+        const latestByKey = new Map();
+        rawRows.forEach(item => {
+          if (!item || !item.recorded_at_time) return;
+          const lat = toValidNumber(item.lat ?? item.latitude);
+          const lon = toValidNumber(item.lon ?? item.lng ?? item.longitude);
+          const recDate = new Date(item.recorded_at_time);
+          if (!isValidGeoCoord(lat, lon) || Number.isNaN(recDate.getTime())) return;
+
+          const siriRideId = item.siri_ride_id != null ? String(item.siri_ride_id) : null;
+          const rawVeh = item.siri_ride__vehicle_ref ?? item.vehicle_ref ?? (siriRideId ? rideVehicleMap.get(siriRideId) : null) ?? '';
+          const vehicleRef = String(rawVeh).trim();
+
+          const dedupKey = siriRideId
+            ? `ride_${siriRideId}`
+            : (vehicleRef ? `veh_${vehicleRef}` : `loc_${item.id}`);
+
+          const existing = latestByKey.get(dedupKey);
+          if (!existing || recDate.getTime() > existing.recordedAt.getTime()) {
+            const vel = toValidNumber(item.velocity);
+            const bear = toValidNumber(item.bearing);
+            latestByKey.set(dedupKey, {
+              dedupKey,
+              id: item.id,
+              siriRideId,
+              vehicleRef: vehicleRef || null,
+              recordedAt: recDate,
+              lat,
+              lon,
+              velocity: Number.isFinite(vel) ? vel : null,
+              bearing: Number.isFinite(bear) && bear >= 0 ? bear : null
+            });
+          }
+        });
+
+        // Sort newest recorded_at_time first
+        return Array.from(latestByKey.values()).sort(
+          (a, b) => b.recordedAt.getTime() - a.recordedAt.getTime()
+        );
+      }
+
+      // =========================================================================
+      // Rendering Functions (Header, Map, Directions, Live SIRI, Stops)
+      // =========================================================================
+
+      function renderHeader() {
+        const route = getSelectedRoute();
+        dom.headerLineNum.textContent = state.lineNumber;
+
+        if (!route) {
+          dom.headerRouteName.textContent = state.isLoadingGtfs ? 'טוען...' : `קו ${state.lineNumber}`;
+          dom.headerAgencyBadge.classList.add('hidden');
+          dom.headerMetaLine.textContent = `Open Bus Stride API • תחנת יעד ${state.targetStopCode || '—'}`;
+          return;
+        }
+
+        const routeTitle = formatRouteLongName(route.route_long_name) || `קו ${route.route_short_name || state.lineNumber}`;
+        dom.headerRouteName.textContent = routeTitle;
+
+        const agency = getAgencyDisplay(route);
+        if (agency) {
+          dom.headerAgencyBadge.textContent = agency;
+          dom.headerAgencyBadge.classList.remove('hidden');
+        } else {
+          dom.headerAgencyBadge.classList.add('hidden');
+        }
+
+        const dir = getRouteDirection(route);
+        const meta = [
+          dir !== null ? `כיוון ${dir}` : null,
+          route.line_ref != null ? `line_ref ${route.line_ref}` : null,
+          route.date ? `GTFS ${route.date}` : null
+        ].filter(Boolean);
+        dom.headerMetaLine.textContent = meta.join(' • ');
+      }
+
+      function renderDirectionCards() {
+        dom.variantsCountBadge.textContent = String(state.routes.length);
+
+        if (state.routes.length === 0) {
+          dom.variantsContainer.innerHTML = `
+            <div class="col-span-full p-3 rounded-xl bg-[#0b1120] border border-slate-800 text-xs text-slate-400 text-center">
+              לא נמצאו כיווני GTFS לקו <span class="font-bold text-white tabular-nums">${escapeHtml(state.lineNumber)}</span>.
+            </div>
+          `;
+          dom.targetDirectionNotice.classList.add('hidden');
+          return;
+        }
+
+        dom.variantsContainer.innerHTML = state.routes.map(r => {
+          const isSelected = r.id === state.selectedRouteId;
+          const vData = state.variantDataMap.get(r.id);
+          const stops = vData?.stops || [];
+          const targetInVariant = state.targetStopCode
+            ? stops.find(s => String(s.code).trim() === state.targetStopCode)
+            : null;
+          const dir = getRouteDirection(r);
+          const agency = getAgencyDisplay(r);
+          const title = formatRouteLongName(r.route_long_name) || `כיוון ${dir ?? '—'}`;
+
+          return `
+            <button
+              type="button"
+              data-route-id="${escapeHtml(r.id)}"
+              class="text-right p-3 rounded-xl border transition flex flex-col gap-1.5 min-h-[68px] ${
+                isSelected
+                  ? 'bg-sky-500/15 border-sky-400/70 shadow-md shadow-sky-500/10'
+                  : 'bg-[#0b1120] border-slate-800 hover:border-slate-600 hover:bg-[#1e293b]/70'
+              }"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-1.5 w-full">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold ${
+                    isSelected ? 'bg-sky-400 text-slate-950' : 'bg-[#1e293b] text-sky-300'
+                  }">כיוון ${escapeHtml(dir ?? '—')}</span>
+                  ${agency ? `<span class="text-[11px] font-bold text-slate-300">${escapeHtml(agency)}</span>` : ''}
+                  ${targetInVariant
+                    ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/20 border border-sky-400/40 text-sky-200 tabular-nums">כולל תחנה ${escapeHtml(state.targetStopCode)} (#${targetInVariant.stop_sequence})</span>`
+                    : ''
+                  }
+                </div>
+                <span class="text-[10px] font-mono text-slate-400 tabular-nums ltr-isolate">line_ref ${escapeHtml(r.line_ref ?? '—')}</span>
+              </div>
+
+              <div class="text-xs sm:text-sm font-extrabold text-white leading-snug">
+                ${escapeHtml(title)}
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 text-[10px] text-slate-400 font-mono tabular-nums">
+                ${r.date ? `<span>GTFS ${escapeHtml(r.date)}</span>` : ''}
+                ${vData ? `<span class="font-sans font-bold text-sky-300">${stops.length} תחנות</span>` : ''}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        dom.variantsContainer.querySelectorAll('[data-route-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = Number(btn.getAttribute('data-route-id'));
+            if (id && id !== state.selectedRouteId) {
+              activateRouteVariant(id);
+            }
+          });
+        });
+
+        // Subtle text notice if target stop exists in active direction
+        if (state.targetStopMatch) {
+          dom.targetDirectionNotice.textContent = `תחנה ${state.targetStopMatch.code} (#${state.targetStopMatch.stop_sequence})`;
+          dom.targetDirectionNotice.classList.remove('hidden');
+        } else {
+          dom.targetDirectionNotice.classList.add('hidden');
+        }
+      }
+
+      function updateMapHud() {
+        if (!state.currentStops.length) {
+          dom.mapHud.classList.add('hidden');
+          return;
+        }
+        dom.mapHud.classList.remove('hidden');
+        const busCount = state.liveVehicles.length;
+        dom.hudDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${
+          busCount > 0 ? (state.siriHistory24h ? 'bg-amber-400' : 'bg-teal-400') : 'bg-slate-400'
+        }`;
+        dom.hudSummary.textContent = `${state.currentStops.length} תחנות GTFS • ${busCount} אוטובוסים ${state.siriHistory24h ? '(24 שע׳)' : 'חיים'}`;
+        dom.hudSub.textContent = `עדכון GPS: ${state.lastSiriSync ? formatIsraelClock(state.lastSiriSync) : '--:--:--'}`;
+      }
+
+      /**
+       * Renders the GTFS polyline and uniform numbered blue stop circles.
+       * Target stop 20801 has the EXACT same blue numbered circle (NO star, NO halo, NO permanent label).
+       * Default camera centers directly on target stop 20801 at zoom 15.
+       */
+      async function renderRouteOnMap(shouldPositionCamera = true) {
+        if (!mapCtx.map) return;
+
+        mapCtx.routeLayer.clearLayers();
+        mapCtx.stopsLayer.clearLayers();
+        mapCtx.stopMarkers.clear();
+
+        if (!state.currentStops.length) {
+          dom.mapHud.classList.add('hidden');
+          dom.centerTargetBtn.disabled = true;
+          dom.fitRouteBtn.disabled = true;
+          return;
+        }
+
+        const route = getSelectedRoute();
+        const pureCoords = state.currentStops.map(s => [s.lat, s.lon]);
+        let drawCoords = pureCoords;
+        let usingOsrm = false;
+
+        if (state.osrmSnapEnabled && route) {
+          try {
+            dom.geometryModeBadge.textContent = 'מצמיד לכביש (OSRM)...';
+            const snapped = await fetchOsrmSnappedGeometry(route.id, state.currentStops);
+            if (snapped && snapped.length >= 2) {
+              drawCoords = snapped;
+              usingOsrm = true;
+            }
+          } catch (err) {
+            showToast(`OSRM נכשל (${err.message}) — חזר לתוואי GTFS טהור`, 'warn');
+            state.osrmSnapEnabled = false;
+            updateOsrmToggleUI();
+          }
+        }
+
+        dom.geometryModeBadge.textContent = usingOsrm ? 'GTFS מוצמד לכביש (OSRM)' : 'תוואי GTFS טהור';
+        dom.geometryModeBadge.className = usingOsrm
+          ? 'px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+          : 'px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-sky-500/15 border border-sky-500/40 text-sky-300';
+
+        // Clean blue route polyline
+        L.polyline(drawCoords, {
+          color: '#38bdf8',
+          weight: 9,
+          opacity: 0.25,
+          lineCap: 'round',
+          lineJoin: 'round',
+          interactive: false
+        }).addTo(mapCtx.routeLayer);
+
+        L.polyline(drawCoords, {
+          color: '#0ea5e9',
+          weight: 4,
+          opacity: 0.96,
+          lineCap: 'round',
+          lineJoin: 'round',
+          interactive: false
+        }).addTo(mapCtx.routeLayer);
+
+        // Uniform numbered circle markers for ALL stops (including target stop 20801)
+        state.currentStops.forEach((stop, idx) => {
+          const isTarget = Boolean(state.targetStopMatch && stop.stop_sequence === state.targetStopMatch.stop_sequence);
+
+          const popupHtml = `
+            <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-700/80">
+              <span class="px-2 py-0.5 rounded-md bg-sky-400 text-slate-950 font-extrabold text-xs tabular-nums">תחנה #${stop.stop_sequence}</span>
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold tabular-nums bg-[#1e293b] border border-slate-700 text-slate-200">
+                מק&quot;ט ${escapeHtml(stop.code || '—')}
+              </span>
+            </div>
+            <div class="text-sm font-extrabold text-white mb-2">${escapeHtml(stop.name || `תחנה ${stop.code || stop.stop_sequence}`)}</div>
+            <div class="grid grid-cols-2 gap-1.5 text-xs mb-2.5">
+              <div class="bg-[#1e293b] border border-slate-700/60 rounded-lg p-1.5">
+                <span class="block text-[10px] text-slate-400">יישוב</span>
+                <span class="font-bold text-white">${escapeHtml(stop.city || '—')}</span>
+              </div>
+              <div class="bg-[#1e293b] border border-slate-700/60 rounded-lg p-1.5">
+                <span class="block text-[10px] text-slate-400">שעת GTFS</span>
+                <span class="font-bold text-sky-300 tabular-nums ltr-isolate">${escapeHtml(formatIsraelTimeShort(stop.arrival_time || stop.departure_time))}</span>
+              </div>
+              <div class="col-span-2 bg-[#1e293b] border border-slate-700/60 rounded-lg p-1.5">
+                <span class="block text-[10px] text-slate-400">קואורדינטות GTFS</span>
+                <span class="font-mono text-[11px] text-slate-200 ltr-isolate">${stop.lat.toFixed(6)}, ${stop.lon.toFixed(6)}</span>
+              </div>
+            </div>
+            ${isTarget
+              ? `<div class="text-center text-xs font-bold text-sky-300 py-1 bg-sky-500/10 border border-sky-500/30 rounded-lg">תחנת היעד הפעילה</div>`
+              : (stop.code
+                ? `<button type="button" data-pick-target-code="${escapeHtml(stop.code)}" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs transition">
+                    קבע כתחנת יעד (${escapeHtml(stop.code)})
+                  </button>`
+                : '')
+            }
+          `;
+
+          const pinIcon = L.divIcon({
+            className: 'clean-div-icon',
+            html: `<div class="gtfs-stop-pin">${stop.stop_sequence}</div>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
+
+          const marker = L.marker([stop.lat, stop.lon], {
+            icon: pinIcon,
+            zIndexOffset: 300 + idx
+          }).addTo(mapCtx.stopsLayer);
+
+          marker.bindPopup(popupHtml);
+          mapCtx.stopMarkers.set(stop.stop_sequence, marker);
+        });
+
+        dom.centerTargetBtn.disabled = !state.targetStopMatch;
+        dom.fitRouteBtn.disabled = false;
+        updateMapHud();
+
+        if (shouldPositionCamera) {
+          if (!centerOnTargetStop()) {
+            fitMapToCurrentRoute();
+          }
+        }
+      }
+
+      function renderLiveBusesOnMap() {
+        if (!mapCtx.map) return;
+        const activeKeys = new Set();
+        const isHist = state.siriHistory24h;
+
+        state.liveVehicles.forEach((v, idx) => {
+          activeKeys.add(v.dedupKey);
+          const busColor = isHist ? '#f59e0b' : '#14b8a6';
+          const distToTarget = state.targetStopMatch
+            ? haversineKm(v.lat, v.lon, state.targetStopMatch.lat, state.targetStopMatch.lon)
+            : NaN;
+
+          const arrowHtml = v.bearing !== null
+            ? `<div class="siri-bus-arrow" style="transform: rotate(${Math.round(v.bearing)}deg);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="${busColor}">
+                  <path d="M12 2L19 21L12 17L5 21L12 2Z" stroke="#0b1120" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+              </div>`
+            : '';
+
+          const icon = L.divIcon({
+            className: 'clean-div-icon smooth-bus-marker',
+            html: `
+              <div class="siri-bus-wrap" style="--bus-color:${busColor};">
+                ${!isHist ? '<span class="siri-bus-radar"></span>' : ''}
+                <div class="siri-bus-pill">
+                  <span class="w-2 h-2 rounded-full" style="background:${busColor};"></span>
+                  <span class="tabular-nums">${escapeHtml(state.lineNumber)}</span>
+                  ${v.velocity !== null ? `<span class="text-[10px] text-slate-300 tabular-nums">${Math.round(v.velocity)} קמ״ש</span>` : ''}
+                </div>
+                ${arrowHtml}
+              </div>
+            `,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          });
+
+          const popupHtml = `
+            <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-700/80">
+              <span class="px-2 py-0.5 rounded-md font-extrabold text-xs ${isHist ? 'bg-amber-400 text-slate-950' : 'bg-teal-400 text-slate-950'}">
+                קו ${escapeHtml(state.lineNumber)} ${isHist ? '(24 שע׳)' : '(LIVE)'}
+              </span>
+              <span class="text-[11px] font-bold text-slate-300 tabular-nums">${escapeHtml(formatGpsAge(v.recordedAt))}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-xs">
+              <div class="bg-[#1e293b] border border-slate-700/60 rounded-lg p-1.5">
+                <span class="block text-[10px] text-slate-400">מס׳ רכב</span>
+                <span class="font-bold text-white ltr-isolate tabular-nums">${escapeHtml(v.vehicleRef || 'לא דווח')}</span>
+              </div>
+              <div class="bg-[#1e293b] border border-slate-700/60 rounded-lg p-1.5">
+                <span class="block text-[10px] text-slate-400">זמן דגימה</span>
+                <span class="font-bold text-sky-300 ltr-isolate tabular-nums">${escapeHtml(formatIsraelClock(v.recordedAt))}</span>
+              </div>
+              <div class="bg-[#1e293b] border border-slate-700/60 rounded-lg p-1.5">
+                <span class="block text-[10px] text-slate-400">מהירות</span>
+                <span class="font-bold text-white tabular-nums">${v.velocity !== null ? `${Math.round(v.velocity)} קמ״ש` : '—'}</span>
+              </div>
+              <div class="bg-[#1e293b] border border-slate-700/60 rounded-lg p-1.5">
+                <span class="block text-[10px] text-slate-400">כיוון (Bearing)</span>
+                <span class="font-bold text-white tabular-nums">${v.bearing !== null ? `${Math.round(v.bearing)}°` : '—'}</span>
+              </div>
+              ${Number.isFinite(distToTarget) ? `
+                <div class="col-span-2 bg-sky-500/15 border border-sky-400/45 rounded-lg p-1.5">
+                  <span class="block text-[10px] text-sky-200/80">מרחק אווירי לתחנה ${escapeHtml(state.targetStopMatch.code)}</span>
+                  <span class="font-extrabold text-sky-200 tabular-nums">${escapeHtml(formatDistanceKm(distToTarget))}</span>
+                </div>
+              ` : ''}
+              <div class="col-span-2 bg-[#1e293b] border border-slate-700/60 rounded-lg p-1.5">
+                <span class="block text-[10px] text-slate-400">קואורדינטות GPS</span>
+                <span class="font-mono text-[11px] text-slate-200 ltr-isolate">${v.lat.toFixed(6)}, ${v.lon.toFixed(6)}</span>
+              </div>
+            </div>
+          `;
+
+          const existing = mapCtx.busMarkers.get(v.dedupKey);
+          if (existing) {
+            existing.setLatLng([v.lat, v.lon]);
+            existing.setIcon(icon);
+            existing.setZIndexOffset(900 - idx);
+            if (existing.getPopup()) existing.getPopup().setContent(popupHtml);
+            else existing.bindPopup(popupHtml);
+          } else {
+            const marker = L.marker([v.lat, v.lon], {
+              icon,
+              zIndexOffset: 900 - idx
+            }).addTo(mapCtx.busesLayer);
+            marker.bindPopup(popupHtml);
+            marker.on('click', () => {
+              mapCtx.map.flyTo([v.lat, v.lon], Math.max(mapCtx.map.getZoom(), 15), { duration: 0.6 });
+            });
+            mapCtx.busMarkers.set(v.dedupKey, marker);
+          }
+        });
+
+        for (const [key, marker] of mapCtx.busMarkers.entries()) {
+          if (!activeKeys.has(key)) {
+            mapCtx.busesLayer.removeLayer(marker);
+            mapCtx.busMarkers.delete(key);
+          }
+        }
+
+        updateMapHud();
+      }
+
+      function renderLiveBusesPanel() {
+        const isHist = state.siriHistory24h;
+        dom.historyModeBanner.classList.toggle('hidden', !isHist);
+        dom.liveBusesCount.textContent = String(state.liveVehicles.length);
+        dom.siriLastUpdate.textContent = state.lastSiriSync
+          ? `עודכן ${formatIsraelClock(state.lastSiriSync)}`
+          : 'טרם סונכרן';
+
+        const route = getSelectedRoute();
+        if (!route) {
+          dom.liveBusesContainer.innerHTML = `
+            <div class="col-span-full p-4 rounded-xl bg-[#0b1120] border border-slate-800 text-xs text-slate-400 text-center">
+              אין כיוון נסיעה טעון לתשאול SIRI.
+            </div>
+          `;
+          return;
+        }
+
+        // Real SIRI Error State
+        if (state.siriStatusMode === 'error' && state.siriLastError) {
+          const err = state.siriLastError;
+          dom.liveBusesContainer.innerHTML = `
+            <div class="col-span-full p-3.5 rounded-xl bg-red-950/55 border border-red-500/45 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-red-200">שגיאה במשיכת נתוני GPS חיים (SIRI)</span>
+                <span class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-red-500/20 border border-red-400/40 text-red-200">${escapeHtml(getErrorPrefix(err))}</span>
+              </div>
+              <div class="p-2 rounded-lg bg-[#0b1120] border border-red-500/25 font-mono text-[11px] text-red-300 break-all ltr-isolate">
+                GET ${escapeHtml(err.url || '')}
+              </div>
+              ${err.responseBody ? `
+                <pre class="p-2 rounded-lg bg-[#0b1120] border border-red-500/20 font-mono text-[11px] text-amber-200 whitespace-pre-wrap break-all ltr-isolate max-h-28 overflow-y-auto">${escapeHtml(err.responseBody)}</pre>
+              ` : ''}
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button id="siriErrRetryBtn" type="button" class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-red-500/25 hover:bg-red-500/35 border border-red-400/50 text-red-100 text-xs font-bold">
+                  נסה שוב
+                </button>
+                <button id="siriErrLogBtn" type="button" class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">
+                  פתח לוג API
+                </button>
+              </div>
+            </div>
+          `;
+          document.getElementById('siriErrRetryBtn')?.addEventListener('click', () => refreshSiriForSelectedRoute());
+          document.getElementById('siriErrLogBtn')?.addEventListener('click', () => {
+            dom.logDetails.open = true;
+            dom.logDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+          return;
+        }
+
+        // Loading first SIRI sync while map is already visible
+        if (state.siriStatusMode === 'loading' && !state.lastSiriSync) {
+          dom.liveBusesContainer.innerHTML = `
+            <div class="col-span-full p-4 rounded-xl bg-[#0b1120] border border-slate-800 flex items-center justify-center gap-2.5 text-xs text-sky-300 font-bold">
+              <span class="w-4 h-4 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin"></span>
+              <span>בודק נסיעות פעילות ב-SIRI (line_ref ${escapeHtml(route.line_ref ?? '—')})...</span>
+            </div>
+          `;
+          return;
+        }
+
+        // Honest Connected 0 Active Buses State
+        if (state.liveVehicles.length === 0) {
+          const msg = isHist
+            ? `Open Bus Stride מדווח על 0 מיקומי GPS מתועדים לקו ${state.lineNumber} ב-24 השעות האחרונות.`
+            : `Open Bus Stride מדווח על 0 נסיעות SIRI פעילות לקו ${state.lineNumber} בחלון הזמן הנוכחי.`;
+
+          const extraRidesHtml = (isHist && state.siriLastRideSummary && state.siriLastRideSummary.length > 0)
+            ? `
+              <div class="w-full mt-2 p-2.5 rounded-lg bg-[#111827] border border-slate-800 text-right">
+                <div class="text-[11px] font-bold text-slate-300 mb-1">נסיעות SIRI שנמצאו ב-24 השעות האחרונות (ללא דגימת GPS):</div>
+                <div class="flex flex-col gap-1 text-[11px] text-slate-400 tabular-nums">
+                  ${state.siriLastRideSummary.slice(0, 5).map(r => `
+                    <div class="flex justify-between gap-2">
+                      <span>נסיעה #${escapeHtml(r.id)}${r.vehicle_ref ? ` • רכב ${escapeHtml(r.vehicle_ref)}` : ''}</span>
+                      <span class="ltr-isolate">${escapeHtml(formatIsraelDateTimeShort(r.scheduled_start_time))}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `
+            : '';
+
+          dom.liveBusesContainer.innerHTML = `
+            <div class="col-span-full p-4 rounded-xl bg-[#0b1120] border border-slate-800 flex flex-col items-center text-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                מחובר • 0 פעילים (line_ref ${escapeHtml(route.line_ref ?? '—')})
+              </span>
+              <p class="text-sm font-extrabold text-white">${escapeHtml(msg)}</p>
+              <p class="text-xs text-slate-400 max-w-md">
+                ייתכן שהקו אינו פועל כרגע (מחוץ לשעות השירות או בסוף שבוע). לא מוצגים אוטובוסים מדומים.
+              </p>
+              ${extraRidesHtml}
+              ${!isHist ? `
+                <button id="check24HoursBtn" type="button" class="mt-1 min-h-[42px] px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-extrabold text-xs transition">
+                  בדוק נסיעות מ-24 השעות האחרונות
+                </button>
+              ` : `
+                <button id="backLiveBtn" type="button" class="mt-1 min-h-[42px] px-4 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 font-extrabold text-xs transition">
+                  חזור לזמן אמת
+                </button>
+              `}
+            </div>
+          `;
+
+          document.getElementById('check24HoursBtn')?.addEventListener('click', () => {
+            state.siriHistory24h = true;
+            refreshSiriForSelectedRoute();
+          });
+          document.getElementById('backLiveBtn')?.addEventListener('click', () => {
+            state.siriHistory24h = false;
+            refreshSiriForSelectedRoute();
+          });
+          return;
+        }
+
+        // Active Real Vehicles Cards (ONLY Real API Fields + Haversine Distance)
+        dom.liveBusesContainer.innerHTML = state.liveVehicles.map(v => {
+          const distToTarget = state.targetStopMatch
+            ? haversineKm(v.lat, v.lon, state.targetStopMatch.lat, state.targetStopMatch.lon)
+            : NaN;
+
+          return `
+            <article class="p-3 rounded-xl bg-[#0b1120] border ${isHist ? 'border-amber-500/40' : 'border-teal-500/40'} flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-2 py-0.5 rounded-lg text-xs font-black ${isHist ? 'bg-amber-400 text-slate-950' : 'bg-teal-400 text-slate-950'} tabular-nums">
+                    ${escapeHtml(state.lineNumber)}
+                  </span>
+                  <span class="text-xs font-bold text-white truncate ltr-isolate tabular-nums">
+                    רכב ${escapeHtml(v.vehicleRef || 'לא דווח')}
+                  </span>
+                </div>
+                <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#1e293b] border border-slate-700 text-sky-300 tabular-nums">
+                  ${escapeHtml(formatGpsAge(v.recordedAt))}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-1.5 text-xs">
+                <div class="p-2 rounded-lg bg-[#111827] border border-slate-800">
+                  <span class="block text-[10px] text-slate-400">זמן דגימה</span>
+                  <span class="font-bold text-white tabular-nums ltr-isolate">${escapeHtml(formatIsraelClock(v.recordedAt))}</span>
+                </div>
+                <div class="p-2 rounded-lg bg-[#111827] border border-slate-800">
+                  <span class="block text-[10px] text-slate-400">מהירות / כיוון</span>
+                  <span class="font-bold text-white tabular-nums">
+                    ${v.velocity !== null ? `${Math.round(v.velocity)} קמ״ש` : '—'}${v.bearing !== null ? ` • ${Math.round(v.bearing)}°` : ''}
+                  </span>
+                </div>
+              </div>
+
+              ${Number.isFinite(distToTarget) ? `
+                <div class="text-xs bg-sky-500/15 border border-sky-400/40 rounded-lg px-2.5 py-1.5 text-sky-200 font-bold">
+                  מרחק אווירי לתחנה ${escapeHtml(state.targetStopMatch.code)}: <span class="tabular-nums">${escapeHtml(formatDistanceKm(distToTarget))}</span>
+                </div>
+              ` : ''}
+
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                <span class="font-mono text-[10px] text-slate-400 ltr-isolate">${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}</span>
+                <button type="button" data-focus-bus="${escapeHtml(v.dedupKey)}" class="min-h-[36px] px-3 py-1 rounded-lg bg-[#1e293b] hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 transition">
+                  מקד במפה
+                </button>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        dom.liveBusesContainer.querySelectorAll('[data-focus-bus]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-focus-bus');
+            const marker = mapCtx.busMarkers.get(key);
+            if (!marker || !mapCtx.map) return;
+            dom.mapWrapper.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const ll = marker.getLatLng();
+            mapCtx.map.flyTo([ll.lat, ll.lng], 15, { duration: 0.65 });
+            setTimeout(() => marker.openPopup(), 300);
+          });
+        });
+      }
+
+      function renderStopsTimeline() {
+        dom.stopsCountBadge.textContent = `${state.currentStops.length} תחנות`;
+        dom.rideMetaBadge.textContent = state.currentRide
+          ? `נסיעת GTFS #${state.currentRide.id}`
+          : '';
+
+        if (!state.currentStops.length) {
+          dom.stopsTimelineContainer.innerHTML = `
+            <div class="p-4 rounded-xl bg-[#0b1120] border border-slate-800 text-xs text-slate-400 text-center">
+              אין תחנות GTFS להצגה.
+            </div>
+          `;
+          return;
+        }
+
+        dom.stopsTimelineContainer.innerHTML = state.currentStops.map(stop => {
+          const isTarget = Boolean(state.targetStopMatch && stop.stop_sequence === state.targetStopMatch.stop_sequence);
+
+          return `
+            <div
+              data-stop-seq="${stop.stop_sequence}"
+              role="button"
+              tabindex="0"
+              class="p-2.5 rounded-xl border transition cursor-pointer flex items-start justify-between gap-2.5 ${
+                isTarget
+                  ? 'bg-sky-500/15 border-sky-400/70'
+                  : 'bg-[#0b1120] border-slate-800 hover:border-sky-500/50 hover:bg-[#1e293b]/70'
+              }"
+            >
+              <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                <div class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-black tabular-nums bg-sky-500/20 border border-sky-400/60 text-sky-200">
+                  ${stop.stop_sequence}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs sm:text-sm font-extrabold text-white leading-snug">
+                    ${escapeHtml(stop.name || `תחנה ${stop.code || stop.stop_sequence}`)}
+                  </div>
+                  <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                    <span class="px-1.5 py-0.5 rounded bg-[#111827] border border-slate-700 font-mono text-slate-200 tabular-nums">מק&quot;ט ${escapeHtml(stop.code || '—')}</span>
+                    ${stop.city ? `<span class="px-1.5 py-0.5 rounded bg-[#111827] border border-slate-800 text-slate-300">${escapeHtml(stop.city)}</span>` : ''}
+                    ${isTarget ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 font-bold">תחנת יעד</span>` : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div class="shrink-0 text-left flex flex-col items-end gap-0.5">
+                <span class="text-xs font-bold text-sky-300 tabular-nums ltr-isolate">${escapeHtml(formatIsraelTimeShort(stop.arrival_time || stop.departure_time))}</span>
+                <span class="text-[10px] font-mono text-slate-500 ltr-isolate">${stop.lat.toFixed(4)}, ${stop.lon.toFixed(4)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        dom.stopsTimelineContainer.querySelectorAll('[data-stop-seq]').forEach(el => {
+          const focusStop = () => {
+            const seq = Number(el.getAttribute('data-stop-seq'));
+            const marker = mapCtx.stopMarkers.get(seq);
+            if (!marker || !mapCtx.map) return;
+            dom.mapWrapper.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const ll = marker.getLatLng();
+            mapCtx.map.setView([ll.lat, ll.lng], 15);
+            setTimeout(() => marker.openPopup(), 200);
+          };
+          el.addEventListener('click', focusStop);
+          el.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              focusStop();
+            }
+          });
+        });
+      }
+
+      // =========================================================================
+      // Pipeline Orchestration (Non-Blocking SIRI, Safe Finally Overlay Cleanup)
+      // =========================================================================
+
+      function matchTargetStopInCurrentStops() {
+        const code = String(state.targetStopCode || '').trim();
+        if (!code || !state.currentStops.length) {
+          state.targetStopMatch = null;
+          return;
+        }
+        state.targetStopMatch = state.currentStops.find(s => String(s.code).trim() === code) || null;
+      }
+
+      /**
+       * Activates one of the already-loaded GTFS directions, immediately updates
+       * the map & UI, and fires non-blocking SIRI GPS in the background.
+       */
+      async function activateRouteVariant(routeId) {
+        const route = state.routes.find(r => r.id === routeId);
+        if (!route) return;
+
+        // Abort any inflight SIRI call from previous direction
+        if (state.siriAbortController) {
+          state.siriAbortController.abort();
+          state.siriAbortController = null;
+        }
+
+        const vData = state.variantDataMap.get(routeId) || { ride: null, stops: [] };
+        state.selectedRouteId = route.id;
+        state.currentRide = vData.ride || null;
+        state.currentStops = vData.stops || [];
+        state.siriHistory24h = false;
+        state.liveVehicles = [];
+        state.siriStatusMode = 'loading';
+        state.siriLastError = null;
+        state.siriLastRideSummary = null;
+        state.lastSiriSync = null;
+
+        matchTargetStopInCurrentStops();
+        clearAllMapLayers();
+        renderHeader();
+        renderDirectionCards();
+        renderStopsTimeline();
+        renderLiveBusesPanel();
+
+        if (state.currentStops.length > 0) {
+          hideMapOverlay();
+          await renderRouteOnMap(true); // Opens centered on target stop 20801 (zoom 15)
+        } else {
+          showMapOverlay({
+            title: 'לא נמצאו תחנות בעלות קואורדינטות תקינות לכיוון זה',
+            subtitle: 'בחר כיוון אחר או בדוק את לוג בקשות ה-API.',
+            spinning: false,
+            showCancel: false,
+            showRetry: true
+          });
+        }
+
+        // Fire SIRI GPS asynchronously in background (NEVER blocks map rendering)
+        state.secondsLeft = state.refreshSec;
+        updateCountdownUI();
+        refreshSiriForSelectedRoute();
+      }
+
+      /**
+       * Full Fast GTFS Load Pipeline (Steps 1 -> 2 -> 3 -> 4 -> Immediate Render).
+       * Guaranteed to clear the loading spinner inside `finally`.
+       */
+      async function loadFullLinePipeline() {
+        const line = dom.lineInput.value.trim();
+        const target = dom.targetStopInput.value.trim();
+        if (!line) {
+          showToast('יש להזין מספר קו', 'warn');
+          return;
+        }
+
+        // Cancel any previous inflight GTFS or SIRI requests
+        if (state.gtfsAbortController) state.gtfsAbortController.abort();
+        if (state.siriAbortController) state.siriAbortController.abort();
+
+        const controller = new AbortController();
+        state.gtfsAbortController = controller;
+        const signal = controller.signal;
+        const token = ++state.activeLoadToken;
+
+        state.lineNumber = line;
+        state.targetStopCode = target;
+        state.refreshSec = Number(dom.intervalSelect.value) || DEFAULTS.refreshSec;
+        state.secondsLeft = state.refreshSec;
+        state.siriHistory24h = false;
+        savePreferences();
+
+        state.isLoadingGtfs = true;
+        state.routes = [];
+        state.selectedRouteId = null;
+        state.variantDataMap.clear();
+        state.currentRide = null;
+        state.currentStops = [];
+        state.targetStopMatch = null;
+        state.liveVehicles = [];
+        state.siriStatusMode = 'idle';
+        state.siriLastError = null;
+        state.lastSiriSync = null;
+
+        hideGtfsError();
+        clearAllMapLayers();
+        renderHeader();
+        renderDirectionCards();
+        renderStopsTimeline();
+        renderLiveBusesPanel();
+        setStatusPill('loading', 'טוען GTFS...');
+
+        let overlayMustStayVisible = false;
+
+        try {
+          // ---- STEP 1: /gtfs_routes/list ----
+          showMapOverlay({
+            title: 'שלב 1/4: מושך מסלולי קו (/gtfs_routes/list)...',
+            subtitle: `מחפש מסלולי GTFS עדכניים לקו ${line}`,
+            spinning: true,
+            showCancel: true,
+            showRetry: false,
+            resetTimer: true
+          });
+
+          const routes = await fetchRealGtfsRoutes(line, signal);
+          if (token !== state.activeLoadToken) return;
+
+          state.routes = routes;
+          renderDirectionCards();
+
+          if (routes.length === 0) {
+            overlayMustStayVisible = true;
+            setStatusPill('idle', `קו ${line} לא נמצא`);
+            showMapOverlay({
+              title: `לא נמצאו מסלולי GTFS לקו ${line} ב-30 הימים האחרונים ב-Open Bus Stride`,
+              subtitle: 'בדוק את מספר הקו בהגדרות או עיין בלוג בקשות ה-API.',
+              spinning: false,
+              showCancel: false,
+              showRetry: true
+            });
+            renderHeader();
+            return;
+          }
+
+          // ---- STEP 2: Parallel /gtfs_rides/list for all directions ----
+          showMapOverlay({
+            title: 'שלב 2/4: מושך נסיעה (/gtfs_rides/list)...',
+            subtitle: `שולף נסיעה עדכנית עבור ${routes.length} כיוונים במקביל`,
+            spinning: true,
+            showCancel: true,
+            showRetry: false
+          });
+
+          const rideSettled = await Promise.allSettled(
+            routes.map(r => fetchRideForRoute(r, signal))
+          );
+          if (token !== state.activeLoadToken) return;
+
+          const ridesByRoute = new Map();
+          let firstRideErr = null;
+          rideSettled.forEach((res, idx) => {
+            const r = routes[idx];
+            if (res.status === 'fulfilled' && res.value) {
+              ridesByRoute.set(r.id, res.value);
+            } else if (res.status === 'rejected' && !firstRideErr) {
+              firstRideErr = res.reason;
+            }
+          });
+
+          if (ridesByRoute.size === 0) {
+            if (firstRideErr) throw firstRideErr;
+            overlayMustStayVisible = true;
+            setStatusPill('idle', 'לא נמצאו נסיעות GTFS');
+            showMapOverlay({
+              title: `לא נמצאו נסיעות GTFS לקו ${line}`,
+              subtitle: 'נמצאו כיוונים, אך /gtfs_rides/list החזיר 0 נסיעות.',
+              spinning: false,
+              showCancel: false,
+              showRetry: true
+            });
+            return;
+          }
+
+          // ---- STEP 3: Parallel /gtfs_ride_stops/list (NO order_by) ----
+          showMapOverlay({
+            title: 'שלב 3/4: מושך תחנות (/gtfs_ride_stops/list)...',
+            subtitle: `שולף רשימות תחנות עבור ${ridesByRoute.size} כיוונים`,
+            spinning: true,
+            showCancel: true,
+            showRetry: false
+          });
+
+          const rideEntries = Array.from(ridesByRoute.entries());
+          const rideStopsSettled = await Promise.allSettled(
+            rideEntries.map(([, ride]) => fetchRideStopsForRide(ride, signal))
+          );
+          if (token !== state.activeLoadToken) return;
+
+          const rawItemsByRoute = new Map();
+          let firstStopsErr = null;
+          rideStopsSettled.forEach((res, idx) => {
+            const [routeId] = rideEntries[idx];
+            if (res.status === 'fulfilled' && Array.isArray(res.value) && res.value.length > 0) {
+              rawItemsByRoute.set(routeId, res.value);
+            } else if (res.status === 'rejected' && !firstStopsErr) {
+              firstStopsErr = res.reason;
+            }
+          });
+
+          if (rawItemsByRoute.size === 0) {
+            if (firstStopsErr) throw firstStopsErr;
+            overlayMustStayVisible = true;
+            setStatusPill('idle', 'לא נמצאו תחנות');
+            showMapOverlay({
+              title: `לא נמצאו תחנות GTFS לקו ${line}`,
+              subtitle: '/gtfs_ride_stops/list לא החזיר תחנות תואמות.',
+              spinning: false,
+              showCancel: false,
+              showRetry: true
+            });
+            return;
+          }
+
+          // ---- STEP 4: Enrich stop details in parallel batches of 10 (/gtfs_stops/get) ----
+          showMapOverlay({
+            title: 'שלב 4/4: משלים פרטי תחנות (/gtfs_stops/get)...',
+            subtitle: 'טוען קואורדינטות ושמות תחנות אמיתיים',
+            spinning: true,
+            showCancel: true,
+            showRetry: false
+          });
+
+          const finalStopsByRoute = await enrichStopsInBatches(
+            rawItemsByRoute,
+            signal,
+            (done, total) => {
+              if (token !== state.activeLoadToken) return;
+              showMapOverlay({
+                title: `שלב 4/4: משלים פרטי תחנות (${done}/${total})...`,
+                subtitle: 'קריאות אמת אל /gtfs_stops/get',
+                spinning: true,
+                showCancel: true,
+                showRetry: false
+              });
+            }
+          );
+          if (token !== state.activeLoadToken) return;
+
+          // Store loaded variant data
+          routes.forEach(r => {
+            state.variantDataMap.set(r.id, {
+              ride: ridesByRoute.get(r.id) || null,
+              stops: finalStopsByRoute.get(r.id) || []
+            });
+          });
+
+          // ---- STEP 5: Auto-select direction containing target stop 20801 & render immediately ----
+          let chosenRouteId = null;
+          if (state.targetStopCode) {
+            for (const r of routes) {
+              const stops = finalStopsByRoute.get(r.id) || [];
+              if (stops.some(s => String(s.code).trim() === state.targetStopCode)) {
+                chosenRouteId = r.id;
+                break;
+              }
+            }
+          }
+          if (chosenRouteId === null) {
+            const firstWithStops = routes.find(r => (finalStopsByRoute.get(r.id) || []).length > 0);
+            chosenRouteId = firstWithStops ? firstWithStops.id : routes[0].id;
+          }
+
+          setStatusPill('loading', 'מסנכרן GPS...');
+          await activateRouteVariant(chosenRouteId);
+        } catch (err) {
+          if (token !== state.activeLoadToken) return;
+          overlayMustStayVisible = true;
+
+          if (err?.errorKind === 'cancelled') {
+            setStatusPill('idle', 'טעינה בוטלה');
+            showMapOverlay({
+              title: 'הטעינה בוטלה',
+              subtitle: 'לחץ על "נסה שוב" כדי למשוך את המסלול האמיתי מ-Open Bus Stride.',
+              spinning: false,
+              showCancel: false,
+              showRetry: true
+            });
+          } else {
+            setStatusPill('error', err?.errorKind === 'timeout' ? 'תם זמן המתנה' : 'שגיאת API');
+            showMapOverlay({
+              title: 'נכשלה טעינת נתוני GTFS מ-Open Bus Stride',
+              subtitle: `${getErrorPrefix(err)} — לא מוצגים נתוני דמה.`,
+              spinning: false,
+              showCancel: false,
+              showRetry: true
+            });
+            showGtfsError(
+              `שגיאה בטעינת מסלול GTFS לקו ${line}`,
+              'ראה את פרטי השגיאה והתגובה המדויקת מהשרת:',
+              err
+            );
+          }
+        } finally {
+          if (token === state.activeLoadToken) {
+            state.isLoadingGtfs = false;
+            stopOverlayTimer();
+            if (!overlayMustStayVisible) {
+              hideMapOverlay();
+            }
+          }
+        }
+      }
+
+      /**
+       * Asynchronous Non-Blocking SIRI Refresh (Runs After Map Is Visible).
+       * Stops immediately if /siri_rides/list returns 0 rides!
+       */
+      async function refreshSiriForSelectedRoute() {
+        const route = getSelectedRoute();
+        if (!route) return;
+
+        if (state.siriAbortController) {
+          state.siriAbortController.abort();
+        }
+        const controller = new AbortController();
+        state.siriAbortController = controller;
+        const signal = controller.signal;
+
+        state.isLoadingSiri = true;
+        state.siriLastError = null;
+        if (!state.lastSiriSync) {
+          state.siriStatusMode = 'loading';
+          renderLiveBusesPanel();
+        }
+        dom.quickRefreshIcon.classList.add('animate-spin');
+
+        const isHist = state.siriHistory24h;
+        const rideLookbackMin = isHist ? 1440 : 180;
+        const locLookbackMin = isHist ? 1440 : 15;
+
+        try {
+          // Step 1: Resolve cached siri_route_ids for active line_ref
+          const siriRouteIds = await fetchSiriRouteIds(route.line_ref, signal);
+          if (signal.aborted) return;
+
+          if (siriRouteIds.length === 0) {
+            state.liveVehicles = [];
+            state.siriStatusMode = 'zero_rides';
+            state.siriLastRideSummary = null;
+            state.lastSiriSync = new Date();
+            setStatusPill('idle', 'מחובר • 0 פעילים');
+            renderLiveBusesOnMap();
+            renderLiveBusesPanel();
+            return;
+          }
+
+          // Step 2: Check active rides via /siri_rides/list (NO order_by)
+          const rides = await fetchSiriRidesForRouteIds(siriRouteIds, rideLookbackMin, signal);
+          if (signal.aborted) return;
+
+          // CRITICAL: If 0 rides returned, STOP HERE — do NOT query /siri_vehicle_locations/list!
+          if (rides.length === 0) {
+            state.liveVehicles = [];
+            state.siriStatusMode = 'zero_rides';
+            state.siriLastRideSummary = null;
+            state.lastSiriSync = new Date();
+            setStatusPill('idle', isHist ? 'מחובר • 0 רכבים (24 שע׳)' : 'מחובר • 0 פעילים');
+            renderLiveBusesOnMap();
+            renderLiveBusesPanel();
+            return;
+          }
+
+          // Step 3: Fetch GPS locations ONLY for active siri_ride_ids (NO order_by)
+          const vehicles = await fetchSiriLocationsForRideIds(rides, locLookbackMin, signal);
+          if (signal.aborted) return;
+
+          state.liveVehicles = vehicles;
+          state.siriLastRideSummary = isHist && vehicles.length === 0 ? rides : null;
+          state.siriStatusMode = vehicles.length > 0 ? 'live' : 'zero_locations';
+          state.lastSiriSync = new Date();
+
+          if (vehicles.length > 0) {
+            setStatusPill(
+              isHist ? 'idle' : 'connected',
+              isHist ? `24 שע׳ • ${vehicles.length} רכבים` : `LIVE • ${vehicles.length} פעילים`
+            );
+          } else {
+            setStatusPill('idle', isHist ? 'מחובר • 0 דגימות (24 שע׳)' : 'מחובר • 0 פעילים');
+          }
+
+          renderLiveBusesOnMap();
+          renderLiveBusesPanel();
+        } catch (err) {
+          if (err?.errorKind === 'cancelled' || signal.aborted) return;
+          state.siriStatusMode = 'error';
+          state.siriLastError = err;
+          setStatusPill(
+            'error',
+            err?.errorKind === 'timeout'
+              ? 'SIRI Timeout'
+              : (err?.status ? `SIRI HTTP ${err.status}` : 'שגיאת SIRI')
+          );
+          renderLiveBusesPanel();
+        } finally {
+          if (state.siriAbortController === controller) {
+            state.siriAbortController = null;
+            state.isLoadingSiri = false;
+            dom.quickRefreshIcon.classList.remove('animate-spin');
+            state.secondsLeft = state.refreshSec;
+            updateCountdownUI();
+          }
+        }
+      }
+
+      function updateTargetStopCode(newCode) {
+        state.targetStopCode = String(newCode || '').trim();
+        dom.targetStopInput.value = state.targetStopCode;
+        savePreferences();
+        matchTargetStopInCurrentStops();
+        renderHeader();
+        renderDirectionCards();
+        renderRouteOnMap(Boolean(state.targetStopMatch));
+        renderLiveBusesOnMap();
+        renderLiveBusesPanel();
+        renderStopsTimeline();
+
+        if (state.targetStopMatch) {
+          showToast(`תחנת היעד עודכנה ל-${state.targetStopMatch.code}`, 'success');
+        } else if (state.targetStopCode) {
+          showToast(`תחנה ${state.targetStopCode} לא נמצאה בכיוון הפעיל`, 'warn');
+        }
+      }
+
+      // =========================================================================
+      // Clock, Auto-Refresh Countdown & UI Toggles
+      // =========================================================================
+
+      function updateCountdownUI() {
+        const route = getSelectedRoute();
+        if (!route) {
+          dom.refreshMetaText.textContent = 'ממתין לסיום טעינת מסלול GTFS...';
+          dom.countdownText.textContent = '--';
+          dom.refreshProgressBar.style.width = '0%';
+          return;
+        }
+        const pct = Math.max(0, Math.min(100, (state.secondsLeft / state.refreshSec) * 100));
+        dom.refreshProgressBar.style.width = `${pct}%`;
+        dom.refreshMetaText.textContent = state.siriHistory24h
+          ? `מצב 24 שע׳ • line_ref ${route.line_ref ?? '—'}`
+          : `סנכרון GPS אוטומטי • line_ref ${route.line_ref ?? '—'}`;
+        dom.countdownText.textContent = `רענון בעוד ${Math.max(0, state.secondsLeft)} שנ׳`;
+      }
+
+      function startClockAndTimer() {
+        if (state.tickTimer) clearInterval(state.tickTimer);
+        dom.liveClock.textContent = formatIsraelClock(new Date());
+
+        state.tickTimer = setInterval(() => {
+          dom.liveClock.textContent = formatIsraelClock(new Date());
+
+          if (!getSelectedRoute() || state.isLoadingGtfs) {
+            updateCountdownUI();
+            return;
+          }
+
+          // Keep live GPS age labels ticking accurately
+          if (state.liveVehicles.length > 0 && state.secondsLeft % 5 === 0) {
+            renderLiveBusesPanel();
+          }
+
+          state.secondsLeft -= 1;
+          updateCountdownUI();
+
+          if (state.secondsLeft <= 0 && !state.isLoadingSiri) {
+            refreshSiriForSelectedRoute();
+          }
+        }, 1000);
+      }
+
+      function updateOsrmToggleUI() {
+        dom.osrmToggleBtn.setAttribute('aria-pressed', String(state.osrmSnapEnabled));
+        dom.osrmToggleBtn.textContent = state.osrmSnapEnabled
+          ? 'הצמד לכביש (OSRM): פעיל'
+          : 'הצמד לכביש (OSRM): כבוי';
+        dom.osrmToggleBtn.className = state.osrmSnapEnabled
+          ? 'col-span-2 sm:col-span-1 min-h-[42px] px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-[0.98] border border-emerald-400/50 text-xs font-bold text-emerald-200 transition'
+          : 'col-span-2 sm:col-span-1 min-h-[42px] px-3 py-1.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-xs font-bold text-slate-200 transition';
+      }
+
+      // =========================================================================
+      // Event Listeners
+      // =========================================================================
+
+      dom.overlayCancelBtn.addEventListener('click', () => {
+        if (state.gtfsAbortController) {
+          state.gtfsAbortController.abort();
+        }
+      });
+
+      dom.overlayRetryBtn.addEventListener('click', () => {
+        loadFullLinePipeline();
+      });
+
+      dom.centerTargetBtn.addEventListener('click', () => {
+        centerOnTargetStop();
+      });
+
+      dom.fitRouteBtn.addEventListener('click', () => {
+        fitMapToCurrentRoute();
+      });
+
+      dom.osrmToggleBtn.addEventListener('click', () => {
+        state.osrmSnapEnabled = !state.osrmSnapEnabled;
+        updateOsrmToggleUI();
+        renderRouteOnMap(false);
+      });
+
+      dom.themeToggleBtn.addEventListener('click', () => {
+        state.mapTheme = state.mapTheme === 'light' ? 'dark' : 'light';
+        applyMapTheme(state.mapTheme);
+        savePreferences();
+      });
+
+      dom.expandMapBtn.addEventListener('click', () => {
+        state.mapExpanded = !state.mapExpanded;
+        dom.mapWrapper.classList.toggle('h-[380px]', !state.mapExpanded);
+        dom.mapWrapper.classList.toggle('sm:h-[460px]', !state.mapExpanded);
+        dom.mapWrapper.classList.toggle('h-[78vh]', state.mapExpanded);
+        dom.expandMapBtn.setAttribute('aria-pressed', String(state.mapExpanded));
+        dom.expandMapBtn.textContent = state.mapExpanded ? 'כווץ מפה' : 'הרחב מפה';
+        setTimeout(() => {
+          if (mapCtx.map) mapCtx.map.invalidateSize();
+        }, 320);
+      });
+
+      dom.quickRefreshBtn.addEventListener('click', () => {
+        if (!getSelectedRoute()) loadFullLinePipeline();
+        else refreshSiriForSelectedRoute();
+      });
+
+      dom.backToLiveWindowBtn.addEventListener('click', () => {
+        state.siriHistory24h = false;
+        refreshSiriForSelectedRoute();
+      });
+
+      dom.gtfsErrorRetryBtn.addEventListener('click', () => {
+        loadFullLinePipeline();
+      });
+
+      dom.gtfsErrorLogBtn.addEventListener('click', () => {
+        dom.logDetails.open = true;
+        dom.logDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      dom.loadRouteBtn.addEventListener('click', () => {
+        loadFullLinePipeline();
+      });
+
+      dom.resetDefaultsBtn.addEventListener('click', () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        state.lineNumber = DEFAULTS.lineNumber;
+        state.targetStopCode = DEFAULTS.targetStopCode;
+        state.refreshSec = DEFAULTS.refreshSec;
+        state.mapTheme = DEFAULTS.mapTheme;
+        dom.lineInput.value = DEFAULTS.lineNumber;
+        dom.targetStopInput.value = DEFAULTS.targetStopCode;
+        dom.intervalSelect.value = String(DEFAULTS.refreshSec);
+        applyMapTheme(state.mapTheme);
+        savePreferences();
+        showToast('הוגדר מחדש לקו 862 ותחנה 20801', 'info');
+        loadFullLinePipeline();
+      });
+
+      dom.lineInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          loadFullLinePipeline();
+        }
+      });
+
+      dom.targetStopInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (dom.lineInput.value.trim() !== state.lineNumber) {
+            loadFullLinePipeline();
+          } else {
+            updateTargetStopCode(dom.targetStopInput.value.trim());
+          }
+        }
+      });
+
+      dom.intervalSelect.addEventListener('change', () => {
+        state.refreshSec = Number(dom.intervalSelect.value) || DEFAULTS.refreshSec;
+        state.secondsLeft = state.refreshSec;
+        savePreferences();
+        updateCountdownUI();
+      });
+
+      dom.clearLogBtn.addEventListener('click', () => {
+        state.networkLog = [];
+        renderNetworkLog();
+      });
+
+      // =========================================================================
+      // Bootstrap
+      // =========================================================================
+      loadPreferences();
+      renderNetworkLog();
+      startClockAndTimer();
+      ensureLeafletLoaded(() => {
+        initMap();
+        loadFullLinePipeline();
+      });
+    })();
+  </script>
+</body>
+</html>
